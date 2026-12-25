@@ -325,6 +325,7 @@ namespace DeCheLan
         public void Refresh() { }
         public void Connect(string groupCode) { Calls.Add("connect " + groupCode); }
         public void Disconnect() { Calls.Add("disconnect"); }
+        public void Tidy() { Calls.Add("tidy"); }
         public string NewGroupCode() { return "ABCD2345"; }
         public string NormalizeCode(string text)
         {

@@ -29,6 +29,17 @@ namespace DeCheLan
             }
         }
 
+        /// <summary>The installed service knows the order "addr" (GroupCard.cs), since 0.3.6. false with an older one: the group works the old, slow way.</summary>
+        public static bool GivesAddress
+        {
+            get
+            {
+                if (!Installed) return false;
+                try { FileVersionInfo v = FileVersionInfo.GetVersionInfo(Exe); return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) >= new Version(0, 3, 6); }
+                catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
+            }
+        }
+
         /// <summary>Only addresses of the group network, written the normal way.</summary>
         public static bool InGroup(string ip)
         {
@@ -84,6 +95,7 @@ namespace DeCheLan
 
         public PathService(Action<string> log) { _log = log; }
         public bool Installed { get { return PathSetup.Installed; } }
+        public bool Old { get { return PathSetup.Installed && !PathSetup.GivesAddress; } }
         public bool Fits(string ip) { return PathSetup.InGroup(ip); }
         public bool Forwarding { get { return _forwarding; } }
 

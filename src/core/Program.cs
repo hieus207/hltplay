@@ -153,10 +153,16 @@ namespace DeCheLan
         {
             // one client per profile: two would fight over the settings and the saves
             bool mine;
-            Mutex one = new Mutex(true, "DeCheLAN-" + CoreUtil.Sha1Hex(Encoding.UTF8.GetBytes(profileDir.ToLowerInvariant())).Substring(0, 16), out mine);
+            string own = CoreUtil.Sha1Hex(Encoding.UTF8.GetBytes(profileDir.ToLowerInvariant())).Substring(0, 16), show = "DeCheLAN-show-" + own;
+            Mutex one = new Mutex(true, "DeCheLAN-" + own, out mine);
             if (!mine)
             {
                 _log.Write("already running for this profile");
+                if (!headless && ShowSignal.Call(show)) return 0;               // its window comes to the front, also from the icon next to the clock
+                if (!headless) { try { mine = one.WaitOne(10000); } catch (AbandonedMutexException) { mine = true; } }       // it is just ending
+            }
+            if (!mine)
+            {
                 string text = "HLTPlay đang mở sẵn rồi. Hãy dùng cửa sổ đang mở (xem trên thanh tác vụ).";
                 if (headless) Console.Error.WriteLine(text); else MessageBoxW(IntPtr.Zero, text, "HLTPlay", 0x40);
                 return 3;
@@ -164,6 +170,7 @@ namespace DeCheLan
             try
             {
                 SetupLog.SetFile(Path.Combine(logDir, "setup.log"));
+                if (!headless) ShowSignal.Make(show);
                 UiHost.LogFile = Path.Combine(logDir, "ui.log");
                 AppOptions opt = new AppOptions();
                 opt.SaveTag = tag ?? ""; opt.DesktopName = desktop; opt.RoomPort = port;
@@ -198,7 +205,7 @@ namespace DeCheLan
                     }
                     else
 #endif
-                    UiHost.Run(app);
+                    { UiHost.Run(app); ShowSignal.End(); }
                 }
                 finally
                 {

@@ -1,5 +1,6 @@
-// PathHost.cs : the path service, runs as SYSTEM and is therefore kept small. It takes ONE kind of order over a local pipe, the whole wanted state:
+// PathHost.cs : the path service, runs as SYSTEM and is therefore kept small. It takes two kinds of order over a local pipe. The whole wanted state:
 //     want 1 f=<0|1> <ip>=<ip> <ip>=<ip> ...      destination = next hop, all of them addresses of the group network (29.x.x.x), at most 8
+//     quiet 1 <network id>  /  addr 1 <network id>      before joining, and to give the group's card its address (GroupCard.cs)
 // and changes only the group's network adapter: single-address ways, and whether the adapter passes traffic on. Nothing is stored for good:
 // when the client is silent for 15 s or its pipe closes, everything is put back and the service ends.
 using System;
@@ -86,6 +87,8 @@ namespace DeCheLan
                 for (int i = 0; i < n; i++)
                 {
                     if (b[i] != '\n') { if (line.Length > MaxLine) return; line.Append((char)b[i]); continue; }
+                    bool quiet; string id = GroupCard.Read(line.ToString(), out quiet);
+                    if (id != null) { line.Length = 0; byte[] g = Encoding.ASCII.GetBytes(GroupCard.Order(id, quiet, ways.Log) + "\n"); p.Write(g, 0, g.Length); continue; }
                     bool forward; Dictionary<string, string> r = Read(line.ToString(), out forward); line.Length = 0;
                     if (r == null) return;
                     string answer = ways.Set(r, forward); byte[] o = Encoding.ASCII.GetBytes(answer + "\n"); p.Write(o, 0, o.Length);

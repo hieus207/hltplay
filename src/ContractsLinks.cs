@@ -22,6 +22,7 @@ namespace DeCheLan
     public interface IPathService : IDisposable
     {
         bool Installed { get; }
+        bool Old { get; }                               // installed by an older client: it cannot give the group's card its address, so entering a group is slow
         bool Fits(string ip);                           // an address of the group network
         string InstallWithAdmin();                      // waits; null = OK, else reason
         /// <summary>The whole wanted state: destination -> next hop, and whether this PC passes traffic on. Returns at once; Now tells what is really set.</summary>

@@ -94,6 +94,8 @@ namespace DeCheLan
             _modeFull.Checked += delegate { if (!_updating) _view.Do("SetDisplay full", delegate { _app.SetDisplay(DisplayMode.Full); }); };
             _modeWindow.Checked += delegate { if (!_updating) _view.Do("SetDisplay cửa sổ", delegate { _app.SetDisplay(DisplayMode.Window); }); };
             _modeBorderless.Checked += delegate { if (!_updating) _view.Do("SetDisplay không viền", delegate { _app.SetDisplay(DisplayMode.Borderless); }); };
+            Ui.Find<RadioButton>(Root, "CloseHides").Checked += delegate { CloseQuits(false); };
+            Ui.Find<RadioButton>(Root, "CloseQuits").Checked += delegate { CloseQuits(true); };
             _recheck.Click += delegate { _view.Do("RecheckSetup", delegate { _app.RecheckSetup(); }); };
             _fix.Click += delegate { _view.Do("FixSetup", delegate { _app.FixSetup(); }); };
             _go.Click += delegate
@@ -103,6 +105,8 @@ namespace DeCheLan
                 _view.Do("GoHome", delegate { _app.GoHome(); });
             };
         }
+
+        void CloseQuits(bool on) { IAppTray t = _app as IAppTray; if (!_updating && t != null) _view.Do("SetCloseQuits " + on, delegate { t.SetCloseQuits(on); }); }
 
         void CommitNick()
         {
@@ -222,6 +226,8 @@ namespace DeCheLan
                 UpdateSuggest(s, st);
                 UpdateAdapters(s);
 
+                Ui.Find<RadioButton>(Root, "CloseHides").IsChecked = !st.CloseQuits; Ui.Find<RadioButton>(Root, "CloseQuits").IsChecked = st.CloseQuits;
+                Ui.Find<TextBlock>(Root, "CloseHint").Text = st.CloseQuits ? "Bấm X là rời nhóm và thoát. Lần sau mở lại phải chờ vào nhóm." : "Vẫn ở trong nhóm và nhận lời mời. Bấm biểu tượng cạnh đồng hồ để mở lại, chuột phải để thoát hẳn.";
                 _modeFull.IsChecked = st.Display == DisplayMode.Full;
                 _modeWindow.IsChecked = st.Display == DisplayMode.Window;
                 _modeBorderless.IsChecked = st.Display == DisplayMode.Borderless;
@@ -459,7 +465,7 @@ namespace DeCheLan
             if (!canEnter) _enterCode = false;
             string title = VlanUi.LineTitle(v), detail = VlanUi.LineDetail(v);
             string sig = title + "|" + detail + "|" + v.Phase + "|" + v.FirewallOff + "|" + _enterCode + "|" + otherLan + "|" + s.SetupBusy;
-            sig += s.PathMissing + "" + s.PathBusy; if (sig == _vlanSig) return;
+            sig += s.PathMissing + "" + s.PathOld + s.PathBusy; if (sig == _vlanSig) return;
             _vlanSig = sig;
             _vlanRow.Children.Clear();
 
@@ -555,8 +561,8 @@ namespace DeCheLan
                 IAppLinks links = _view.App as IAppLinks;
                 if (links != null && _s != null && _s.PathMissing)
                 {
-                    Button p = VlanButton(w, "Cài phần nối vòng", "Btn", delegate { _view.Do("InstallPath", delegate { links.InstallPath(); }); });
-                    p.IsEnabled = !_s.PathBusy; p.ToolTip = "Khi hai người nối thẳng với nhau yếu, client cho họ nối nhờ một người khác trong phòng. Windows hỏi Yes/No một lần.";
+                    Button p = VlanButton(w, _s.PathOld ? "Cập nhật phần mạng" : "Cài phần nối vòng", "Btn", delegate { _view.Do("InstallPath", delegate { links.InstallPath(); }); });
+                    p.IsEnabled = !_s.PathBusy; p.ToolTip = _s.PathOld ? "Để vào nhóm và đổi nhóm nhanh hơn. Windows hỏi Yes/No một lần." : "Khi hai người nối thẳng với nhau yếu, client cho họ nối nhờ một người khác trong phòng. Windows hỏi Yes/No một lần.";
                 }
                 if (v.Phase == VlanPhase.NoGroup || v.Phase == VlanPhase.Failed || v.Phase == VlanPhase.Ready)
                     VlanButton(w, "Gỡ mạng của nhóm", "Btn", delegate

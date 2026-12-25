@@ -7,7 +7,7 @@ using System.Threading;
 
 namespace DeCheLan
 {
-    internal sealed class FakeApp : IApp, IAppVlan, IAppUpdate, IAppHistory, IAppLinks, IAppPeople
+    internal sealed class FakeApp : IApp, IAppVlan, IAppUpdate, IAppHistory, IAppLinks, IAppPeople, IAppTray
     {
         public string PlayerId { get { return "7c1f0a94be2d4d0b9f3e65a1c8d27e40"; } }
         public void ConnectSite(string link) { bool on = link != null; Set(delegate(AppState s) { s.Site = new SiteState { On = on, Linked = on, Host = "c.example.com", Text = on ? "Đã nối c.example.com. Trận 4v4 tự gửi khi kết thúc." : null }; }); }
@@ -473,6 +473,9 @@ namespace DeCheLan
         public void SetGameDir(string dir) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = dir; s.Settings = st; s.Setup = Report(true, s.Vlan != null && s.Vlan.Phase == VlanPhase.Ready); }); }
         public void SetSaveDir(string dir) { Set(delegate(AppState s) { s.SaveDir = dir; }); }
         public void SetAdapter(string adapterId) { Set(delegate(AppState s) { s.AdapterId = adapterId; foreach (AdapterInfo a in s.Adapters) if (a.Id == adapterId) s.MyIp = a.Ip; }); }
+        public void SetCloseQuits(bool quits) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = s.Settings.GameDir; st.CloseQuits = quits; s.Settings = st; }); }
+        public void TrayTold() { }
+        public void WindowHidden(bool hidden) { }
         public void SetDisplay(DisplayMode mode) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = s.Settings.GameDir; st.Display = mode; s.Settings = st; }); }
         public void RecheckSetup() { Set(delegate(AppState s) { s.SetupBusy = true; }); Later(900, delegate { Set(delegate(AppState s) { s.SetupBusy = false; }); }); }
         public void FixSetup() { Set(delegate(AppState s) { s.SetupBusy = true; }); Later(1500, delegate { Set(delegate(AppState s) { s.SetupBusy = false; s.Setup = Report(true, false); }); Say("Đã sửa xong. Máy sẵn sàng để chơi.", CheckLevel.Ok); }); }

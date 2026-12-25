@@ -167,6 +167,12 @@ static class SetupTests
         st.Save(a);
         Settings b = new SettingsStore(profile).Load();
         Check(Text.IsHex(a.ClientId, 32) && b.ClientId == a.ClientId && b.Nickname == "An" && b.GroupCode == "abcd-1234" && b.Display == DisplayMode.Borderless, "settings round trip with GroupCode");
+        Settings all = new Settings { ClientId = a.ClientId }; string lost = "";
+        foreach (System.Reflection.FieldInfo f in typeof(Settings).GetFields())
+            if (f.Name != "ClientId") f.SetValue(all, f.FieldType == typeof(string) ? (object)("x" + f.Name) : f.FieldType == typeof(int) ? 7 : f.FieldType == typeof(bool) ? (object)true : DisplayMode.Window);
+        st.Save(all); Settings back = new SettingsStore(profile).Load();
+        foreach (System.Reflection.FieldInfo f in typeof(Settings).GetFields()) if (!Equals(f.GetValue(all), f.GetValue(back))) lost += " " + f.Name;
+        Check(lost == "", "every setting survives a new start; lost:" + lost); st.Save(a);
         File.WriteAllText(Path.Combine(profile, "settings.json"), "{ \"clientId\": \"");
         Settings c = new SettingsStore(profile).Load();
         Check(c.ClientId == a.ClientId, "broken settings file keeps the client id");

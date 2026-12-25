@@ -48,6 +48,7 @@ namespace DeCheLan
                     e.Handled = true;
                     try { w.View.Notice("Giao diện gặp lỗi (" + e.Exception.Message + "). Chương trình vẫn chạy; nếu lặp lại hãy gửi file nhật ký cho người cài.", CheckLevel.Bad); } catch { }
                 };
+                a.SessionEnding += delegate { w.EndNow(); };
                 a.Run(w);
                 Ui.Log("đóng cửa sổ");
             }
@@ -220,11 +221,13 @@ namespace DeCheLan
             View.CloseBtn.Click += delegate { Close(); };
             StateChanged += delegate { OnWindowState(); };
             Loaded += delegate { Render(); };
+            _tray = new Tray(ShowUp, Quit);
+            ShowSignal.Listen(delegate { try { Dispatcher.BeginInvoke(new Action(ShowUp)); } catch (Exception) { } });
             SourceInitialized += delegate { HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(OnMessage); };
             Closing += OnClosing;
             Closed += delegate
             {
-                _closed = true;
+                _closed = true; _tray.Dispose();
                 try { _app.Changed -= OnAppChanged; _app.Notice -= OnAppNotice; } catch { }
             };
             _app.Changed += OnAppChanged;
@@ -233,6 +236,42 @@ namespace DeCheLan
             if (up != null) up.ExitWanted += delegate { Dispatcher.BeginInvoke(new Action(delegate { _closeConfirmed = true; Close(); })); };
             Render();
         }
+
+        // ------------------------------------------------------------------ the icon next to the clock
+        readonly Tray _tray; bool _quit;
+
+        void ShowUp()
+        {
+            if (_closed) return;
+            if (!IsVisible) { ShowActivated = !_gameOpens; Show(); Ui.Log("mở lại từ khay"); Hidden(false); }
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            if (!_gameOpens) Activate();
+        }
+
+        void ToTray()
+        {
+            Settings set = View.State == null ? null : View.State.Settings;
+            Hide(); Ui.Log("thu xuống khay"); Hidden(true);
+            // on the setup page he counts as busy and nobody could invite him
+            if (set != null && View.State.Page == Page.Setup && View.State.Room == null && !string.IsNullOrEmpty(set.Nickname) && !string.IsNullOrEmpty(set.GameDir)) View.Do("GoHome (khay)", delegate { _app.GoHome(); });
+            if (set == null || set.TrayTold) return;
+            _tray.Say("HLTPlay vẫn chạy ở đây", "Bấm biểu tượng này để mở lại, chuột phải để thoát hẳn. Muốn bấm X là thoát luôn thì đổi trong Cài đặt.");
+            IAppTray t = _app as IAppTray; if (t != null) t.TrayTold();
+        }
+
+        void Hidden(bool on) { IAppTray t = _app as IAppTray; if (t != null) t.WindowHidden(on); }
+
+        /// <summary>"Thoát hẳn": while a match runs the window comes up and asks first.</summary>
+        void Quit()
+        {
+            if (_closed) return;
+            _quit = true;
+            if (MainView.MatchRunning(View.State)) ShowUp();
+            Close();
+        }
+
+        /// <summary>Windows is shutting down.</summary>
+        public void EndNow() { _closeConfirmed = true; }
 
         bool _gameOpens;
 
@@ -287,12 +326,17 @@ namespace DeCheLan
             catch (Exception e) { Ui.Log("LỖI đọc trạng thái: " + e); return; }
             if (s == null) return;
             View.Render(s);
+            bool hides = s.Settings == null || !s.Settings.CloseQuits; _tray.Visible = hides || !IsVisible && IsLoaded;
             GamePhase g = s.Game != null ? s.Game.Phase : GamePhase.None;
             _gameOpens = g == GamePhase.Starting || g == GamePhase.Menu || g == GamePhase.WaitingTurn || g == GamePhase.Joining;
             RoomPhase phase = s.Room != null ? s.Room.Phase : RoomPhase.Waiting;
             // somebody was lost: who still sits in his game reads it there and stays in it; this window only comes to those whose game is gone
             bool stop = phase == RoomPhase.Interrupted, inGame = s.Game != null && (s.Game.Phase == GamePhase.Playing || s.Game.Phase == GamePhase.Paused);
-            if (View.LinkQuestions != _linkQuestions) { _linkQuestions = View.LinkQuestions; Flash(); }
+            if (View.LinkQuestions != _linkQuestions) {
+                _linkQuestions = View.LinkQuestions; Flash();
+                if (!IsVisible && s.InviteAsk != null) _tray.Say(s.InviteAsk.FromName + " mời bạn vào chơi", "«" + s.InviteAsk.RoomName + "». Bấm vào đây để trả lời.");
+                else if (!IsVisible) _tray.Say("Phòng đang chờ bạn trả lời", "Bấm vào đây để mở HLTPlay.");
+            }
             if (stop && _lastPhase != RoomPhase.Interrupted) { Flash(); _cameForward = false; }
             _lastPhase = phase;
             if (stop && !inGame && !_cameForward) { _cameForward = true; ComeForward(delegate { return _lastPhase == RoomPhase.Interrupted; }); }
@@ -312,7 +356,7 @@ namespace DeCheLan
             {
                 t.Stop();
                 if (_closed || (still != null && !still())) return;
-                try { if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Topmost = true; Activate(); Topmost = false; }
+                try { ShowUp(); Topmost = true; Activate(); Topmost = false; }
                 catch (Exception e) { Ui.Log("không đưa được cửa sổ lên trước: " + e.Message); }
             };
             t.Start();
@@ -321,7 +365,8 @@ namespace DeCheLan
         void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             if (_closeConfirmed) return;
-            AppState s = View.State;
+            AppState s = View.State; bool quit = _quit; _quit = false;
+            if (!quit && s != null && s.Settings != null && !s.Settings.CloseQuits) { e.Cancel = true; ToTray(); return; }
             if (!MainView.MatchRunning(s)) { Ui.Log("đóng chương trình"); return; }
             e.Cancel = true;
             if (View.AskOpen) return;

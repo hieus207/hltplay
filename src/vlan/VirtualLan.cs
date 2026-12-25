@@ -18,6 +18,8 @@ namespace DeCheLan
         public Func<KeyValuePair<int, string>> Key = VlanInstaller.ReadKey;         // port and key of the control interface; Value null = none
         public Func<string, string> AdapterOfIp = VirtualLan.FindAdapter;           // name of the adapter that has this address; null = none yet
         public Func<bool> Protected = VlanInstaller.FirewallOn;                     // false = nothing shields this PC from the others in the group
+        public Func<bool> GivesAddress = delegate { return PathSetup.GivesAddress; };       // the service can give the card its address: quick way
+        public Func<string, string, string> Order = GroupCard.Ask;                          // GroupCard.Quiet or Address, network id -> null = done, else reason
         public int FastMs = 700, SlowMs = 4000, ConnectLimitMs = 120000,
                    SettleMs = 6000;                                 // the service tells the others about a new address at its next look at the adapters, every 5 s
     }
@@ -38,6 +40,11 @@ namespace DeCheLan
         // two when joining, 13 to 21 s each on a PC with a slow virus scanner) and answers nobody meanwhile. So the window has to say where it stands.
         const int MoveLimitMs = 240000;
         DateTime _moveUtc; bool _moving, _moveLeaves, _settling;
+        // Two ways into a group. Quick (_own): ZeroTier only makes the card, our service gives it the address and silences the card of the group before,
+        // which is really left later (Tidy, Disconnect), because leaving always costs two PowerShell runs. Old: ZeroTier does everything; for PCs without
+        // the service of 0.3.6, and when the quick way fails for a group (_noOwn).
+        const int OwnTries = 5;
+        volatile bool _own, _tidy, _tidying; string _noOwn, _managedFor; int _ownFails;
 
         public VirtualLan(string profileDir, string logFile) : this(profileDir, logFile, null) { }
         public VirtualLan(string profileDir, string logFile, VlanPlaces places)
@@ -57,19 +64,20 @@ namespace DeCheLan
         public void Connect(string groupCode)
         {
             string code = GroupCode.Normalize(groupCode);
-            VlanState now = null;
+            VlanState now = null; bool own = false; try { own = _at.GivesAddress(); } catch (SystemException e) { Log("service: " + e.Message); }
             lock (_lock)
             {
-                bool other = code != _want;
+                bool other = code != _want; if (code != null) { _own = own; _noOwn = _managedFor = null; _ownFails = 0; }
                 if (other || _state.Phase == VlanPhase.Failed) { _want = code; _wantSince = Environment.TickCount; if (!_joining) _joinId = null; }
                 if (code != null && (other || _state.Phase == VlanPhase.Failed))
                 {
                     string id = GroupCode.NetworkId(code);
-                    _moving = true; _moveUtc = DateTime.UtcNow; _settling = false; _moveLeaves = Joined().Exists(delegate(string j) { return j != id; });
+                    _moving = true; _moveUtc = DateTime.UtcNow; _settling = false; _moveLeaves = !_own && Joined().Exists(delegate(string j) { return j != id; });
                     VlanPhase p = _state.Phase;                             // seen at once, the first look at the service can take a minute
                     if (p == VlanPhase.Ready || p == VlanPhase.Connecting || p == VlanPhase.NoGroup || p == VlanPhase.Failed || p == VlanPhase.ServiceDown) now = Steps(new VlanState { Phase = VlanPhase.Connecting, GroupCode = code, Product = _state.Product });
                 }
                 if (code == null) _moving = false;
+                if (other) _hasAddress = false;                             // also when the card is still there from before: the others have to hear of the address again
             }
             Log(code == null ? "no group" : "group wanted");
             if (now != null) Publish(now);
@@ -79,7 +87,7 @@ namespace DeCheLan
         VlanState Steps(VlanState s)
         {
             string id = s.GroupCode == null ? null : GroupCode.NetworkId(s.GroupCode); List<string> joined = Joined();
-            s.Step = joined.Exists(delegate(string j) { return j != id; }) ? VlanStep.Leave : _joining || !joined.Contains(id) ? VlanStep.Card : _settling ? VlanStep.Announce : VlanStep.Windows;
+            s.Step = !_own && joined.Exists(delegate(string j) { return j != id; }) ? VlanStep.Leave : _joining || !joined.Contains(id) ? VlanStep.Card : _settling ? VlanStep.Announce : VlanStep.Windows;
             s.Leaves = _moveLeaves; s.SinceUtc = _moveUtc; s.UsualMs = Usual(_moveLeaves, 0); return s;
         }
 
@@ -101,10 +109,45 @@ namespace DeCheLan
             ZtApi api = Api(); List<string> ids = Joined();
             if (api != null && ids.Count > 0)
             {
-                var t = new Thread(delegate() { foreach (string id in ids) try { api.Leave(id); Log("left " + Mask(id)); } catch (ZtException e) { Log("leave: " + e.Message); } }) { IsBackground = true };
-                t.Start(); if (!t.Join(3000)) Log("the service is still busy with leaving");
+                List<Thread> all = Leave(api, ids); int end = Environment.TickCount + 3000; bool done = true;
+                foreach (Thread t in all) done &= t.Join(Math.Max(0, end - Environment.TickCount));
+                if (!done) Log("the service is still busy with leaving");
             }
             _wake.Set();
+        }
+
+        /// <summary>One request each at the same time: the service takes them all at once and works them off, also when we are gone by then.</summary>
+        List<Thread> Leave(ZtApi api, List<string> ids)
+        {
+            var all = new List<Thread>();
+            foreach (string x in ids)
+            {
+                string id = x; var t = new Thread(delegate() { try { api.Leave(id); Log("left " + Mask(id)); } catch (ZtException e) { Log("leave: " + e.Message); } }) { IsBackground = true };
+                t.Start(); all.Add(t);
+            }
+            return all;
+        }
+
+        public void Tidy() { _tidy = true; _wake.Set(); }
+
+        /// <summary>The service answers nobody meanwhile; the group itself stays as it is, so the window goes on showing it.</summary>
+        void StartTidy(ZtApi api, List<string> ids)
+        {
+            _tidying = true; Log("leaving " + ids.Count + " old group(s) now");
+            new Thread(delegate()
+            {
+                try
+                {
+                    foreach (Thread t in Leave(api, ids)) t.Join();
+                    for (int i = 0; i < 90 && !_end; i++)
+                    {
+                        try { if (!api.Networks().Exists(delegate(ZtNetwork n) { return ids.Contains(n.Id); })) break; } catch (ZtException) { }
+                        Thread.Sleep(1000);
+                    }
+                }
+                catch (Exception e) { Log("tidy: " + e.Message); }
+                finally { _tidying = false; _wake.Set(); }
+            }) { IsBackground = true, Name = "vlan tidy" }.Start();
         }
 
         public void Dispose() { _end = true; _wake.Set(); if (Thread.CurrentThread != _thread) _thread.Join(3500); }
@@ -159,9 +202,10 @@ namespace DeCheLan
 
         VlanState Look()
         {
-            string want; int since;
+            string want; int since; bool tidy = _tidy; _tidy = false;           // the good moment is now or never: at the next one somebody may play
             lock (_lock) { want = _want; since = _wantSince; }
             if (_installing) return Fail(VlanPhase.Installing, null);
+            if (_tidying) lock (_lock) if (_state.Phase == VlanPhase.Ready && _state.GroupCode == want) return _state;
             string version = _at.InstalledVersion();
             if (version == null) return Fail(VlanPhase.NotInstalled, "Chưa có mạng nhóm. Bấm \"Cài mạng nhóm\" rồi chọn Yes: client tải ZeroTier One 1.16.2 từ trang chính thức của ZeroTier, Inc. và thêm một dịch vụ cùng một card mạng ảo vào Windows.");
             string product = "ZeroTier One " + version;
@@ -189,29 +233,49 @@ namespace DeCheLan
                 s.FirewallOff = id != null && !_at.Protected();
                 if (s.FirewallOff) LogOnce("Windows firewall is off, joining all the same");
                 bool joining = _joining;                                    // before the list is read: a join that ends right after it is not missing yet
-                List<ZtNetwork> nets = LeaveOthers(api, id);
+                bool own = id != null && _noOwn != id && _at.GivesAddress(); _own = own;
+                List<ZtNetwork> nets = LeaveOthers(api, id, own);
                 if (id == null) { s.Phase = VlanPhase.NoGroup; return s; }
 
                 ZtNetwork net = nets.Find(delegate(ZtNetwork n) { return n.Id == id; });
                 if (net == null)
                 {
                     _hasAddress = false;
-                    if (_joinId != id && !_joining) StartJoin(api, id, want);
+                    if (_joinId != id && !_joining) StartJoin(api, id, want, !own);
                     if (joining || _joining) { s.Phase = VlanPhase.Connecting; return s; }
                     // The service forgets a network when it could not make the adapter. It must not be asked again by itself.
                     s.Phase = VlanPhase.Failed; s.Error = "Windows không tạo được card mạng ảo. Khởi động lại máy rồi bấm thử lại.";
                     LogOnce("network missing after joining; reason may be in " + @"C:\ProgramData\ZeroTier\One\port_error_log.txt");
                     return s;
                 }
-                string ip = net.Ip4.Find(GroupCode.IsGroupIp), adapter = ip == null ? null : _at.AdapterOfIp(ip);
+                if (!own && !net.Managed && !_joining && _managedFor != id)     // joined the quick way, which is not there (any more): ZeroTier shall do it all
+                {
+                    _managedFor = id; Log("the old way for this group"); StartJoin(api, id, want, true); s.Phase = VlanPhase.Connecting; return s;
+                }
+                string ip = own ? GroupCode.IpOfNode(st.Address) : net.Ip4.Find(GroupCode.IsGroupIp), adapter = CardWith(ip, id, own);
+                if (own && adapter == null && net.Status == "OK" && !_joining)
+                {
+                    string bad = _at.Order(GroupCard.Address, id); if (bad == null) adapter = CardWith(ip, id, own);
+                    if (adapter == null && bad != GroupCard.Busy)
+                    {
+                        LogOnce("address: " + (bad ?? "given, but Windows does not show it yet"));
+                        if (++_ownFails >= OwnTries) { _noOwn = id; Log("the quick way does not work here"); _wake.Set(); s.Phase = VlanPhase.Connecting; return s; }
+                    }
+                }
                 if (adapter == null) _hasAddress = false; else if (!_hasAddress) { _hasAddress = true; _addressSince = Environment.TickCount; }
                 _settling = net.Status == "OK" && adapter != null;
                 if (net.Status == "OK" && adapter != null && unchecked(Environment.TickCount - _addressSince) < _at.SettleMs) { s.Phase = VlanPhase.Connecting; return s; }
                 if (net.Status == "OK" && adapter != null)
                 {
-                    s.Phase = VlanPhase.Ready; s.Ip = ip; int cut = adapter.IndexOf(" ["); s.AdapterName = cut > 0 ? adapter.Substring(0, cut) : adapter;     // the rest is the network id = the invitation
+                    s.Phase = VlanPhase.Ready; s.Ip = ip; _ownFails = 0; int cut = adapter.IndexOf(" ["); s.AdapterName = cut > 0 ? adapter.Substring(0, cut) : adapter;     // the rest is the network id = the invitation
                     if (!st.Online) s.Error = "Mạng nhóm đang mất kết nối Internet, chờ nối lại.";
-                    if (nets.Count == 1)                                    // the list has the peers of all networks: with a second one we cannot tell whose they are
+                    List<string> mine = Joined();
+                    if (tidy && own && !_joining)
+                    {
+                        List<string> old = mine.FindAll(delegate(string x) { return x != id; });
+                        if (old.Count > 0) { lock (_lock) s.Peers = _state.Peers; StartTidy(api, old); return s; }
+                    }
+                    if (nets.TrueForAll(delegate(ZtNetwork n) { return n.Id == id || mine.Contains(n.Id); }))                                    // the list has the peers of all networks: with a second one we cannot tell whose they are
                       foreach (ZtPeer p in api.Peers())
                         if (p.Role == "LEAF") s.Peers.Add(new VlanPeer { Ip = GroupCode.IpOfNode(p.Address), LatencyMs = p.Latency > 0 ? p.Latency : -1, Direct = p.Direct });
                     return s;
@@ -241,14 +305,25 @@ namespace DeCheLan
         /// <summary>The service runs but does not answer in time while a group is being changed: it is at work, not down.</summary>
         bool Busy(ZtException e) { lock (_lock) return _moving && _want != null && e.Fault == ZtFault.NoAnswer && e.Message.StartsWith("Timeout", StringComparison.Ordinal) && (DateTime.UtcNow - _moveUtc).TotalMilliseconds < MoveLimitMs; }
 
-        void StartJoin(ZtApi api, string id, string code)
+        /// <summary>The adapter that has the address; on the quick way only the card of this very group counts, the one of the group before had the same address.</summary>
+        string CardWith(string ip, string id, bool own)
+        {
+            string a = ip == null ? null : _at.AdapterOfIp(ip); return own && a != null && GroupCard.IdOfCard(a) != id ? null : a;
+        }
+
+        void StartJoin(ZtApi api, string id, string code, bool managed)
         {
             lock (_lock) { if (_want != code) return; _joinId = id; _joining = true; }
             Remember(id);
             var t = new Thread(delegate()
             {
                 int start = Environment.TickCount;
-                try { api.Join(id); Log("joined " + Mask(id) + " in " + (Environment.TickCount - start) + " ms"); }
+                try
+                {
+                    string bad = managed ? null : _at.Order(GroupCard.Quiet, id);
+                    if (bad != null) { Log("quiet: " + bad + ", the old way for this group"); _noOwn = _managedFor = id; managed = true; }
+                    api.Join(id, managed); Log("joined " + Mask(id) + (managed ? "" : ", quick way,") + " in " + (Environment.TickCount - start) + " ms");
+                }
                 catch (ZtException e) { Log("join: " + e.Fault + " " + e.Message); if (e.Fault != ZtFault.NoAnswer) lock (_lock) _joinId = null; }
                 finally { lock (_lock) _wantSince = Environment.TickCount; _joining = false; _wake.Set(); }                  // the group changed meanwhile: the next look leaves this one
             }) { IsBackground = true, Name = "vlan join" };
@@ -271,7 +346,7 @@ namespace DeCheLan
         }
         void Remember(string id) { var l = Joined(); if (!l.Contains(id)) { l.Add(id); WriteJoined(l); } }
 
-        List<ZtNetwork> LeaveOthers(ZtApi api, string keep)
+        List<ZtNetwork> LeaveOthers(ZtApi api, string keep, bool later)
         {
             List<ZtNetwork> nets = api.Networks(); List<string> mine = Joined(), left = new List<string>();
             foreach (string id in mine)
@@ -280,6 +355,7 @@ namespace DeCheLan
                 if (id == keep || (_joining && id == _joinId)) { left.Add(id); continue; }
                 if (!there) continue;                                       // gone for sure: forget it
                 left.Add(id); if (id == _joinId) _joinId = null;
+                if (later) continue;                                        // silenced by our service, left by Tidy or Disconnect
                 api.Leave(id); Log("left " + Mask(id));
             }
             if (left.Count != mine.Count) WriteJoined(left);

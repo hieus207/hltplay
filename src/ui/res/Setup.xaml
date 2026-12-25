@@ -93,6 +93,18 @@
           <RadioButton x:Name="ModeBorderless" GroupName="disp" Grid.Column="4" Style="{DynamicResource Seg}" Height="36" Content="Không viền"/>
         </Grid>
         <TextBlock x:Name="DisplayHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
+
+        <TextBlock Style="{DynamicResource H3}" Text="Khi bấm X để đóng cửa sổ" Margin="0,20,0,0"/>
+        <Grid Margin="0,6,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <RadioButton x:Name="CloseHides" GroupName="close" Style="{DynamicResource Seg}" Height="36" Content="Xuống khay hệ thống"/>
+          <RadioButton x:Name="CloseQuits" GroupName="close" Grid.Column="2" Style="{DynamicResource Seg}" Height="36" Content="Thoát hẳn"/>
+        </Grid>
+        <TextBlock x:Name="CloseHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
       </StackPanel>
 
       <!-- what we found out -->

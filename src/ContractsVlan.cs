@@ -47,6 +47,7 @@ namespace DeCheLan
         event Action Changed;                           // any thread
         void Refresh();                                 // look again; returns at once
         void Connect(string groupCode);                 // join the group and leave the group we joined before; returns at once
+        void Tidy();                                    // a good moment to really leave groups that were only silenced; returns at once
         void Disconnect();                              // leave our group; returns when done, at the latest after 3 s
         string NewGroupCode();                          // random, cannot be guessed
         string NormalizeCode(string text);              // tolerant about case, blanks and dashes; null = no valid code

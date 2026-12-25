@@ -204,7 +204,13 @@ The id of the session is a hash of the session name, so every PC knows it; addre
 
 ## Changing the group takes long (measured 26/12 on one PC: 97 s; later 37 to 66 s)
 - ZeroTier 1.16.2 starts `powershell.exe New-/Remove-NetFirewallRule` for its ICMP rules: two when a network is left, two when one is joined, one after the other, and answers no question meanwhile. Loading the module NetSecurity took 13 to 18 s on that PC (an empty PowerShell 1 s): a virus scanner reads every script again. Seen in the Windows logs "Firewall" (2052, 2097) and "Windows PowerShell".
-- So it cannot be made shorter from our side. `VlanState.Step/Leaves/SinceUtc/UsualMs` say where it stands; `VirtualLan.Connect` publishes at once; silence of the service (timeout) during a change is "Connecting", not "ServiceDown"; `vlan-time.txt` in the profile keeps how long it took the last time.
+- Quick way since 0.3.6 (`GroupCard.cs`, `VirtualLan._own`): join with `allowManaged:false`, so ZeroTier makes the card but gives it no address and makes no firewall rule; our service DeCheLanPath
+  then puts 29.x/8 on the card (order `addr 1 <network id>`, the address comes from ZeroTier's `identity.public`). Measured on the slow PC: address answers after 7 s instead of 33 s.
+  Leaving always runs `Remove-NetFirewallRule` twice (26 to 33 s, ZeroTier stands still), so the group before is only silenced: the service takes the address off its card. It is really left when the
+  window has been hidden for a minute and nobody plays (`Tidy`) or when the program ends. ZeroTier reads the addresses of a card from Windows, so ARP for an address it did not set works.
+  Service from before 0.3.6, no service, or 5 failed orders: the old way, ZeroTier does it all. The installed service is asked for its file version.
+- The address of a PC is the same in every group. So an address "on some card" says nothing: `CardWith` looks at the network id in the name of the card.
+- Shown to the player: `VlanState.Step/Leaves/SinceUtc/UsualMs` say where it stands; `VirtualLan.Connect` publishes at once; silence of the service (timeout) during a change is "Connecting", not "ServiceDown"; `vlan-time.txt` in the profile keeps how long it took the last time.
 - `E2E_LAN=1` lets e2e.py use the LAN card, so that the group can be changed while a test runs.
 
 ## Published exe and test exe (0.3.1)
@@ -237,3 +243,8 @@ The id of the session is a hash of the session name, so every PC knows it; addre
 - Màn hình con của phòng game ("Game Settings Screen", các "... Dialog") không phải là đang vào trận: `GameRules.IsLobbyPart`. 0.3.3 trở về trước báo Loading, 2 phút sau cả phòng bị đóng game; `Stage.Loading` giờ quay lại `Stage.Lobby` khi mọi người đều InLobby.
 - `GameStatus.Number`/`MemberStatus.Number`: số (màu) đang giữ khi client không chọn được màu đã định. `HostBrain.Twins` báo tên hai người trùng số, vào trận kiểu đó thì hủy. Hai người tự chọn chung một số thì không đụng tới.
 - Hủy vào trận thì đóng cả game đã kịp vào trận. Trận cũ còn người đánh thì hỏi chủ phòng trước khi bắt đầu trận khác.
+
+## Icon next to the clock (0.3.6)
+- The X hides the window (`Tray.cs`, `MainWindow.ToTray`), the client stays in group and room. `Settings.CloseQuits` (setup page, "Khi bấm X") ends the program instead. Left click opens, right click "Mở HLTPlay" / "Thoát hẳn".
+- A second start of the exe calls the window of the first (`ShowSignal`, one event per profile). 0.3.5 and older do not listen, then there is the message box as before.
+- `SettingsStore` writes every field by hand; `SetupTests` sets all fields and compares, so a new field cannot be forgotten.

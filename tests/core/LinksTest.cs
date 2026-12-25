@@ -42,10 +42,11 @@ sealed class FakeProbe : ILinkProbe
 
 sealed class FakePath : IPathService
 {
-    public Dictionary<string, string> Routes = new Dictionary<string, string>(); public bool Forward, Has, SayNo; public int Asked;
+    public Dictionary<string, string> Routes = new Dictionary<string, string>(); public bool Forward, Has, SayNo, Aged; public int Asked;
     public bool Installed { get { return Has; } }
+    public bool Old { get { return Has && Aged; } }
     public bool Fits(string ip) { return true; }
-    public string InstallWithAdmin() { Asked++; if (SayNo) return "không"; Has = true; return null; }
+    public string InstallWithAdmin() { Asked++; if (SayNo) return "không"; Has = true; Aged = false; return null; }
     public void Want(Dictionary<string, string> routes, bool forward) { Routes = new Dictionary<string, string>(routes); Forward = forward; }
     public bool Forwarding { get { return Forward; } }
     public void Dispose() { Routes.Clear(); Forward = false; }
@@ -170,6 +171,14 @@ static partial class CoreTest
         Check(fp.Asked == 1 && b.S.PathMissing, "never again by itself, also after a new start");
         fp.SayNo = false; b.App.InstallPath(); Wait(s, delegate { return fp.Has; }); s.Run(2000);
         Check(fp.Asked == 2 && !b.S.PathMissing, "the button on the setup page installs it");
+
+        // 0.3.6: a service from an older client is asked for once more; groups that were only silenced are left while the window is hidden and nobody plays
+        s = new Sim(); a = s.Add("An"); fp = new FakePath { Has = true, Aged = true, SayNo = true }; a.App.UseLinks(new FakeProbe(w), fp); a.App.GoHome(); a.Vlan.Set(VlanPhase.Ready, "29.1.1.1"); s.Run(5000);
+        Check(fp.Asked == 1 && a.S.PathMissing && a.S.PathOld, "service from an older client: asked once"); s.Run(20000); Check(fp.Asked == 1, "and not again after a No");
+        fp.SayNo = false; a.App.InstallPath(); Wait(s, delegate { return !fp.Aged; }); s.Run(2000); Check(!a.S.PathMissing && !a.S.PathOld, "the button brings the new one");
+        s.Run(120000); Check(!a.Vlan.Calls.Contains("tidy"), "open window: old groups stay silenced"); a.App.WindowHidden(true); s.Run(30000); a.App.WindowHidden(false); s.Run(60000); Check(!a.Vlan.Calls.Contains("tidy"), "opened again in time: nothing");
+        a.App.WindowHidden(true); s.Run(70000); Check(a.Vlan.Calls.FindAll(delegate(string x) { return x == "tidy"; }).Count == 1, "hidden for a minute: tidied"); s.Run(200000); Check(a.Vlan.Calls.FindAll(delegate(string x) { return x == "tidy"; }).Count == 1, "once per group");
+        a.App.SetCloseQuits(true); a.App.TrayTold(); s.Run(500); Check(a.S.Settings.CloseQuits && a.S.Settings.TrayTold, "choice for the X is kept");
 
         // reports from other PCs are not trusted
         Check(LinkReport.Read("1;99999;1;1") == null && LinkReport.Read("x") == null && LinkReport.Read("1;5;1;1|abc,1,1,d").Lines.Count == 0, "bad reports are left out");

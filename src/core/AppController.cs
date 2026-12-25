@@ -12,7 +12,7 @@ using System.Threading;
 
 namespace DeCheLan
 {
-    public sealed partial class AppController : IApp, IAppVlan, IAppUpdate, IDisposable
+    public sealed partial class AppController : IApp, IAppVlan, IAppUpdate, IAppTray, IDisposable
     {
         // ------------------------------------------------------------------ services
         readonly IRoomService _rooms;
@@ -238,7 +238,7 @@ namespace DeCheLan
             s.Room = _room == null ? null : CoreUtil.Copy(_room);
             s.MyId = _myId;
             if (_room != null) s.RoomAddress = _rooms.RoomAddress;
-            s.IsHost = _isHost && _room != null; s.People = _people; s.InviteAsk = _inviteAsk; s.PathMissing = _pathMissing; s.PathBusy = _pathBusy;
+            s.IsHost = _isHost && _room != null; s.People = _people; s.InviteAsk = _inviteAsk; s.PathMissing = _pathMissing; s.PathOld = _pathOld; s.PathBusy = _pathBusy;
             s.Game = CoreUtil.Copy(_game);
             if (_room != null)
             {
@@ -362,6 +362,7 @@ namespace DeCheLan
                 try { _rooms.LeaveRoom(); } catch { }
                 Tell("Không vào được phòng sau " + (MatchRules.JoinRoomLimitMs / 1000) + " giây. Kiểm tra hai máy có chung mạng LAN (ảo) không, rồi thử lại.", CheckLevel.Bad);
             }
+            TidyStep(now);
             if (_savesDue && (now - _savesAt).TotalMilliseconds >= 3000) RefreshSaves();
             if (_room != null) { MemberStep(); HostStep(); PushStatus(false); }
             LinkStep(now); PeopleStep(now);
@@ -498,6 +499,20 @@ namespace DeCheLan
             return true;
         }
 
+        // ------------------------------------------------------------------ the icon next to the clock
+        const int HiddenBeforeTidyMs = 60000;
+        DateTime? _hiddenAt; bool _tidied;
+        public void SetCloseQuits(bool quits) { Post(delegate { _set.CloseQuits = quits; SaveSettings(); _dirty = true; }); }
+        public void TrayTold() { Post(delegate { _set.TrayTold = true; SaveSettings(); }); }
+        public void WindowHidden(bool hidden) { Post(delegate { _hiddenAt = hidden ? (DateTime?)_clock.UtcNow : null; }); }
+
+        /// <summary>Groups that were only silenced are really left while nobody looks and nobody plays: ZeroTier stands still meanwhile, up to half a minute.</summary>
+        void TidyStep(DateTime now)
+        {
+            if (_tidied || _hiddenAt == null || (now - _hiddenAt.Value).TotalMilliseconds < HiddenBeforeTidyMs || _room != null || _busy != null || _inviteAsk != null || GameBusy || _vlan == null || _vlan.Phase != VlanPhase.Ready) return;
+            _tidied = true; _vlanSvc.Tidy();
+        }
+
         public void SetDisplay(DisplayMode mode) { Post(delegate { _set.Display = mode; SaveSettings(); }); }
         public void RecheckSetup() { Post(delegate { StartCheckSetup(); if (_vlanSvc != null) _vlanSvc.Refresh(); }); }
 
@@ -621,7 +636,7 @@ namespace DeCheLan
 
         void VlanConnect(string why)
         {
-            _vlanConnectAt = _clock.UtcNow;
+            _vlanConnectAt = _clock.UtcNow; _tidied = false;
             _log.Write("vlan: connect (" + why + ")");
             try { _vlanSvc.Connect(_groupCode); } catch (Exception e) { _log.Write("vlan: connect " + e.Message); }
         }

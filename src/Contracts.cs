@@ -390,6 +390,13 @@ namespace DeCheLan
         void AnswerInvite(string key, bool yes);        // AppState.InviteAsk
     }
 
+    public interface IAppTray
+    {
+        void SetCloseQuits(bool quits);
+        void TrayTold();
+        void WindowHidden(bool hidden);                 // the window is only the icon next to the clock now
+    }
+
     // ======================================================================== settings
     public sealed class Settings
     {
@@ -404,6 +411,8 @@ namespace DeCheLan
         public string LastRoomId;
         public string LastMatchId;
         public string GroupCode;                        // virtual LAN group (ContractsVlan.cs); null = none
+        public bool AddrAsked;                          // the same once more for the service of 0.3.6, which makes entering a group quick
+        public bool CloseQuits, TrayTold;               // the X of the window ends the program (else it hides next to the clock); the player was told once where it went
         public bool PathAsked;                          // Windows was asked once for the path service (IPathService); never again by itself
     }
 
@@ -441,6 +450,7 @@ namespace DeCheLan
         public bool IsHost;
         public GameStatus Game;                         // own game
         public string LinkWarn;                         // a pair of players reaches each other badly; null = fine
+        public bool PathOld;                            // with PathMissing: it is there, but from an older client
         public bool PathMissing, PathBusy;              // PathMissing: the group network is there, the path service is not (a button on the setup page)
         public List<Person> People = new List<Person>();        // everybody else with the client open in this network
         public RoomInvite InviteAsk;                    // somebody invites; null = nobody

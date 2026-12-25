@@ -106,6 +106,7 @@ namespace DeCheLan
             d["lastRoomId"] = s.LastRoomId;
             d["lastMatchId"] = s.LastMatchId;
             d["groupCode"] = s.GroupCode;
+            d["pathAsked"] = s.PathAsked ? 1 : 0; d["addrAsked"] = s.AddrAsked ? 1 : 0; d["closeQuits"] = s.CloseQuits ? 1 : 0; d["trayTold"] = s.TrayTold ? 1 : 0;      // every field of Settings has to be here and below; SetupTests checks it
             byte[] data = new UTF8Encoding(false).GetBytes(SetupJson.Write(d) + "\r\n");
             SetupFiles.WriteAtomic(FilePath, FilePath + ".tmp", FilePath + ".bak", data);
         }
@@ -134,6 +135,7 @@ namespace DeCheLan
             s.LastMatchId = SetupJson.Str(d, "lastMatchId");
             s.GroupCode = SetupJson.Str(d, "groupCode");
             if (s.GroupCode != null && s.GroupCode.Length == 0) s.GroupCode = null;
+            s.PathAsked = SetupJson.Int(d, "pathAsked", 0) != 0; s.AddrAsked = SetupJson.Int(d, "addrAsked", 0) != 0; s.CloseQuits = SetupJson.Int(d, "closeQuits", 0) != 0; s.TrayTold = SetupJson.Int(d, "trayTold", 0) != 0;
             return s;
         }
     }

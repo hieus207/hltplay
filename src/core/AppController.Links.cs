@@ -8,7 +8,7 @@ namespace DeCheLan
     {
         ILinkProbe _links; IPathService _path; DetourPlanner _detours;
         LinkReport _linkReport = new LinkReport(); DateTime _linkAt = DateTime.MinValue;
-        bool _linksOn, _pathBusy, _pathMissing; string _linkSaid, _askSig, _answered; DetourAsk _ask;
+        bool _linksOn, _pathBusy, _pathMissing, _pathOld; string _linkSaid, _askSig, _answered; DetourAsk _ask;
 
         public void UseLinks(ILinkProbe probe, IPathService path) { Post(delegate { _links = probe; _path = path; }); }
 
@@ -84,11 +84,11 @@ namespace DeCheLan
         /// when the new client is open; after a No there is only the button on the setup page.</summary>
         void PathStep()
         {
-            bool group = _path != null && _vlan != null && (_vlan.Phase == VlanPhase.NoGroup || _vlan.Phase == VlanPhase.Connecting || _vlan.Phase == VlanPhase.Ready), missing = group && !_path.Installed;
-            if (missing != _pathMissing) { _pathMissing = missing; _dirty = true; }
-            if (!missing || _set.PathAsked || _page != Page.Home || _room != null || _busy != null || _setupBusy || _pathBusy || GameBusy) return;
-            _set.PathAsked = true; SaveSettings();
-            Tell("Windows hỏi một lần để cài phần nối vòng, dùng khi hai người nối với nhau bị yếu. Bấm Yes, sau này không hỏi lại.", CheckLevel.Ok);
+            bool old = _path != null && _path.Old, group = _path != null && _vlan != null && (_vlan.Phase == VlanPhase.NoGroup || _vlan.Phase == VlanPhase.Connecting || _vlan.Phase == VlanPhase.Ready), missing = group && (old || !_path.Installed);
+            if (missing != _pathMissing || old != _pathOld) { _pathMissing = missing; _pathOld = old; _dirty = true; }
+            if (!missing || (old ? _set.AddrAsked : _set.PathAsked) || _page != Page.Home || _room != null || _busy != null || _setupBusy || _pathBusy || GameBusy) return;
+            _set.PathAsked = _set.AddrAsked = true; SaveSettings();
+            Tell(old ? "Windows hỏi một lần để cập nhật phần mạng, từ sau vào nhóm nhanh hơn. Bấm Yes, sau này không hỏi lại." : "Windows hỏi một lần để cài phần nối vòng, dùng khi hai người nối với nhau bị yếu. Bấm Yes, sau này không hỏi lại.", CheckLevel.Ok);
             InstallPath(null);
         }
 
@@ -147,13 +147,13 @@ namespace DeCheLan
         void InstallPath(string answer)
         {
             if (_path == null || _pathBusy) return;
-            _pathBusy = true; string reason = null; _dirty = true;
+            _pathBusy = true; string reason = null; bool old = _path.Old; _dirty = true;
             _log.Write("links: asking for admin rights to install the path service");
             Background("path install", delegate { reason = _path.InstallWithAdmin(); }, delegate
             {
                 _pathBusy = false; _linkAt = DateTime.MinValue;
                 _log.Write("links: path service " + (reason == null ? "installed" : "not installed: " + reason));
-                Tell(reason ?? "Đã cài phần nối vòng, Windows không hỏi lại nữa.", reason == null ? CheckLevel.Ok : CheckLevel.Warn);
+                Tell(reason ?? (old ? "Đã cập nhật phần mạng, từ lần sau vào nhóm nhanh hơn." : null) ?? "Đã cài phần nối vòng, Windows không hỏi lại nữa.", reason == null ? CheckLevel.Ok : CheckLevel.Warn);
                 if (answer != null) SendAnswer(answer, reason == null);
             });
         }

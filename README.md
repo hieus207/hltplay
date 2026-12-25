@@ -14,6 +14,7 @@ Client Windows để vài người bạn chơi **Age of Empires 1 (Rise of Rome)
 - Tự lưu mỗi 30 giây và lưu ngay khi có người rớt. Cả phòng nạp lại đúng lúc đó rồi đánh tiếp.
 - Bản HD và bản R2R chơi chung được khi cùng bộ dữ liệu quân.
 - Thống kê sau trận, lịch sử đấu.
+- Bấm X thì client xuống khay hệ thống, vẫn ở trong nhóm và nhận lời mời. Đổi được trong Cài đặt.
 - Mạng LAN ảo dùng ZeroTier, vào nhóm bằng một mã ngắn. Dùng LAN thật hay mạng ảo khác cũng được.
 
 ## Cần có
@@ -23,7 +24,7 @@ Client Windows để vài người bạn chơi **Age of Empires 1 (Rise of Rome)
 ## Client làm gì trên máy bạn
 - **Không sửa file game.** Phần lưu và nạp trận được đưa vào bộ nhớ của game do chính client mở, tắt game là hết.
 - Quyền quản trị chỉ hỏi khi bạn bấm cài mạng của nhóm, hoặc bấm sửa mục thiếu trong Cài đặt (DirectPlay, tường lửa). Ai đã có mạng của nhóm từ bản 0.2.8 trở về trước thì được hỏi một lần khi mở bản mới.
-- ZeroTier được tải từ trang của ZeroTier, đúng mã SHA-256 ghi trong code mới cài. Đi cùng là dịch vụ Windows nhỏ `DeCheLanPath`, chạy quyền hệ thống và chỉ bật khi cần: nó cho gói tin đi vòng qua máy một người trong phòng khi hai máy nối trực tiếp bị chậm. Bấm "Gỡ mạng của nhóm" thì dịch vụ này được gỡ theo.
+- ZeroTier được tải từ trang của ZeroTier, đúng mã SHA-256 ghi trong code mới cài. Đi cùng là dịch vụ Windows nhỏ `DeCheLanPath`, chạy quyền hệ thống và chỉ bật khi cần: nó gắn địa chỉ cho card mạng của nhóm, và cho gói tin đi vòng qua máy một người trong phòng khi hai máy nối trực tiếp bị chậm. Bấm "Gỡ mạng của nhóm" thì dịch vụ này được gỡ theo.
 - Client hỏi `hieulaptop.host/aoe/version.json` để biết có bản mới. Bản cập nhật phải đúng chữ ký mới được thay vào.
 - Kết quả trận chỉ nằm trên máy bạn. Chỉ khi bạn tự dán link của nhóm thì trận 4v4 mới được gửi tới trang đó.
 - Ai có mã nhóm thì chung mạng LAN với máy bạn, nên chỉ gửi mã cho người quen.

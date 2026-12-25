@@ -17,7 +17,7 @@ namespace DeCheLan
         public ZtException(ZtFault fault, string message) : base(message) { Fault = fault; }
     }
 
-    internal sealed class ZtNetwork { public string Id, Status, Name; public List<string> Ip4 = new List<string>(); }
+    internal sealed class ZtNetwork { public string Id, Status, Name; public bool Managed; public List<string> Ip4 = new List<string>(); }
     internal sealed class ZtPeer { public string Address, Role; public int Latency; public bool Direct; }
     internal sealed class ZtStatus { public string Address, Version; public bool Online, TcpRelay; }
 
@@ -81,7 +81,7 @@ namespace DeCheLan
         static ZtNetwork Net(IDictionary<string, object> d)
         {
             if (d == null || Str(d, "id") == null) return null;
-            var n = new ZtNetwork { Id = Str(d, "id").ToLowerInvariant(), Status = Str(d, "status") ?? "", Name = Str(d, "name") };
+            var n = new ZtNetwork { Id = Str(d, "id").ToLowerInvariant(), Status = Str(d, "status") ?? "", Name = Str(d, "name"), Managed = !d.ContainsKey("allowManaged") || Bool(d, "allowManaged") };
             foreach (object a in Items(d, "assignedAddresses"))
             {
                 string s = a as string; if (s == null) continue;
@@ -99,7 +99,8 @@ namespace DeCheLan
             return r;
         }
 
-        public void Join(string id) { Call("POST", "/network/" + id, "{\"allowManaged\":true,\"allowGlobal\":false,\"allowDefault\":false,\"allowDNS\":false}", JoinMs); }
+        /// <summary>managed = ZeroTier sets the address itself and runs PowerShell for its firewall rules; else GroupCard does it.</summary>
+        public void Join(string id, bool managed) { Call("POST", "/network/" + id, "{\"allowManaged\":" + (managed ? "true" : "false") + ",\"allowGlobal\":false,\"allowDefault\":false,\"allowDNS\":false}", JoinMs); }
         public void Leave(string id) { Call("DELETE", "/network/" + id, null, LeaveMs); }
 
         public List<ZtPeer> Peers()
