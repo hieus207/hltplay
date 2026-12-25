@@ -13,6 +13,7 @@ namespace DeCheLan
 {
     internal sealed class SetupPage
     {
+        const string SourceUrl = "https://github.com/hieus207/hltplay";
         public readonly Grid Root;
         readonly MainView _view;
         readonly IApp _app;
@@ -78,6 +79,11 @@ namespace DeCheLan
             _version = Ui.Find<TextBlock>(Root, "Version");
             _version.Text = "Phiên bản " + Updater.Own.ToString(3);
             Ui.Find<Button>(Root, "CheckUpdate").Click += delegate { IAppUpdate u = _app as IAppUpdate; if (u != null) _view.Do("CheckUpdate", delegate { u.CheckUpdate(); }); };
+            Ui.Find<Button>(Root, "Source").ToolTip = SourceUrl;
+            Ui.Find<Button>(Root, "Source").Click += delegate
+            {
+                _view.Do("mở GitHub", delegate { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SourceUrl) { UseShellExecute = true })) { } });
+            };
             Ui.Find<Button>(Root, "SaveBrowse").Click += delegate { BrowseForSave(); };
             _adapter.SelectionChanged += delegate
             {
