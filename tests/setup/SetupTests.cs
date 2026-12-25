@@ -111,13 +111,13 @@ static class SetupTests
         byte[] broken = FakeSave(150000, 6);
         Array.Resize(ref broken, broken.Length / 2);
         Put(save, "lan_" + M + "_02_2.gmx", broken, old.AddMinutes(5));
-        store.WriteMatch(new MatchRecord { MatchId = M, RoomName = "Phòng thử", StartedUtc = old, DataGroup = "n", Attempt = 2, DroppedAtMs = 100000, Players = new List<SavePlayer> { new SavePlayer { Number = 1, MemberId = "m1", Nickname = "Hiếu" }, new SavePlayer { Number = 2, MemberId = "m2", Nickname = "Tùng" } } });
+        store.WriteMatch(new MatchRecord { MatchId = M, RoomName = "Phòng thử", StartedUtc = old, DataGroup = "n", Attempt = 2, DroppedAtMs = 100000, Players = new List<SavePlayer> { new SavePlayer { Number = 1, MemberId = "m1", Nickname = "An" }, new SavePlayer { Number = 2, MemberId = "m2", Nickname = "Tùng" } } });
         List<SaveInfo> list = store.List();
         foreach (SaveInfo s in list) Console.WriteLine("  " + Path.GetFileName(s.File) + " lần " + s.Attempt + " " + Text.Clock(s.WorldTimeMs));
         Check(list.Count == 3, "3 saves offered (after-drop and broken left out), got " + list.Count);
         Check(list.Count > 0 && list[0].Attempt == 2 && list[0].WorldTimeMs == 90000, "newest = attempt 2 at 1:30, not later than the drop");
         Check(list.Count == 3 && list[1].WorldTimeMs == 60000 && list[2].WorldTimeMs == 30000, "then attempt 1 newest first");
-        Check(list.Count > 0 && list[0].Match != null && list[0].Match.Players.Count == 2 && list[0].Match.Players[0].Nickname == "Hiếu", "match record attached");
+        Check(list.Count > 0 && list[0].Match != null && list[0].Match.Players.Count == 2 && list[0].Match.Players[0].Nickname == "An", "match record attached");
         SaveInfo k = list.Count > 0 ? store.Protect(list[0]) : null;
         Check(k != null && Path.GetFileName(k.File) == "lan_" + M + "_02_k.gmx" && k.Hash == list[0].Hash, "Protect writes slot k");
         Check(store.List().Count == 3, "protected copy is not listed twice");
@@ -163,10 +163,10 @@ static class SetupTests
         Console.WriteLine("== settings");
         var st = new SettingsStore(profile);
         Settings a = st.Load();
-        a.Nickname = "Hiếu"; a.GroupCode = "abcd-1234"; a.GameDir = game; a.Display = DisplayMode.Borderless;
+        a.Nickname = "An"; a.GroupCode = "abcd-1234"; a.GameDir = game; a.Display = DisplayMode.Borderless;
         st.Save(a);
         Settings b = new SettingsStore(profile).Load();
-        Check(Text.IsHex(a.ClientId, 32) && b.ClientId == a.ClientId && b.Nickname == "Hiếu" && b.GroupCode == "abcd-1234" && b.Display == DisplayMode.Borderless, "settings round trip with GroupCode");
+        Check(Text.IsHex(a.ClientId, 32) && b.ClientId == a.ClientId && b.Nickname == "An" && b.GroupCode == "abcd-1234" && b.Display == DisplayMode.Borderless, "settings round trip with GroupCode");
         File.WriteAllText(Path.Combine(profile, "settings.json"), "{ \"clientId\": \"");
         Settings c = new SettingsStore(profile).Load();
         Check(c.ClientId == a.ClientId, "broken settings file keeps the client id");

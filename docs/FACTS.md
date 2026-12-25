@@ -36,7 +36,7 @@ Display:
 
 ## 4. Network of the game (**proven**)
 - DirectPlay 4 over TCP/IP. The game listens on TCP 2300 (next copy 2301...) and UDP 2350; `C:\Windows\SysWOW64\dplaysvr.exe` holds TCP+UDP **47624** and answers searches. Firewall rules are needed for the game exe, `dplaysvr.exe` and our own exe. DirectPlay is an optional Windows feature (`DISM /Online /Enable-Feature /FeatureName:DirectPlay /All`), present when `C:\Windows\SysWOW64\dpwsockx.dll` exists and `HKLM\SOFTWARE\WOW6432Node\Microsoft\DirectPlay\Service Providers\Internet TCP/IP Connection For DirectPlay` is there.
-- The joiner must type the address of the session creator into DirectPlay's own dialog "Locate Session" (Edit control, then OK = WM_COMMAND 1). `ref/aoe.cs` command `ip` does that. Joining by the LAN address 192.168.1.161 instead of 127.0.0.1 works.
+- The joiner must type the address of the session creator into DirectPlay's own dialog "Locate Session" (Edit control, then OK = WM_COMMAND 1). `ref/aoe.cs` command `ip` does that. Joining by the LAN address of the PC instead of 127.0.0.1 works.
 - Lockstep: every PC simulates the same world. One "turn" of the communication layer holds several world steps, so compare two PCs by world time, never by turn.
 - The game's own service entry in the registry must be the text `@%SystemRoot%\system32\dpwsockx.dll,-3000` or `Internet TCP/IP Connection For DirectPlay` depending on what Windows shows; a value that matches nothing selects the modem.
 
@@ -191,7 +191,7 @@ The id of the session is a hash of the session name, so every PC knows it; addre
 - Questions only in the waiting phase: the one in the middle says yes or no (60 s); no / silence / does not help within 20 s -> the room host picks another one or "Để nguyên", then nobody is asked again for that pair.
 - The detour = a /32 way on A and B over C, C's ZeroTier adapter passes traffic on, ICMP redirects off on A and B. Set by the Windows service `DeCheLanPath` (`vlan/PathHost.cs`, a copy of our exe in Program Files\DeCheLAN, SYSTEM, start on demand by whoever sits at the PC). One order form over a local pipe, only addresses 29.x.x.x, only the ZeroTier adapter. 15 s silence or a closed pipe -> everything is put back; not stored in Windows for good.
 - Installed together with the group network (same "Yes"). Who has the group network from 0.2.8 or older is asked by Windows once when the new client opens (`Settings.PathAsked`), afterwards only the button on the setup page. Removed by "Gỡ mạng của nhóm".
-- Tests: core `LinksTest.cs`, net (three probes on 127.0.0.1), vlan (orders refused), `tests/vlan/path-try.ps1` = the real service on this PC. The real service passed on one PC (folder is Program Files (x86), we are 32-bit). NOT tested: a real detour between three homes.
+- Tests: core `LinksTest.cs`, net (three probes on 127.0.0.1), vlan (orders refused), a script outside this repo tries the real service. The real service passed on one PC (folder is Program Files (x86), we are 32-bit). NOT tested: a real detour between three homes.
 
 ## Name (0.3.0, 25/12)
 - The program is called **HLTPlay** for everybody who looks at it (window, web page, download HLTPlay.exe). Kept on purpose under the old name, so nobody loses anything and 0.2.x can update and play along: %APPDATA%\DeCheLAN, `Wire.App`, the signed text of version.json, firewall rule "De Che LAN", service DeCheLanPath, the session id, build\DeCheLAN.exe.
