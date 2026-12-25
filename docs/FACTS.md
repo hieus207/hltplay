@@ -167,7 +167,7 @@ The id of the session is a hash of the session name, so every PC knows it; addre
 - On a hidden desktop real full screen always fails with "Could not initialize graphics system" (also without these changes): full screen can only be tested on the real screen.
 - GPlay and XArena start the game through a DirectPlay lobby launch too (HKLM DirectPlay\Applications, command line "lobby"). GPlay = real full screen like ours, XArena = cnc-ddraw, no mode change.
 
-## Match history and the page of the group (0.2.8, link after 0.3.4)
+## Match history and the page of the group (0.2.8, link since 0.3.5)
 - Every table is kept in `<profile>\stats\<matchId>.json` (3000 newest). "Lịch sử đấu" lists them; no C is counted in the client, the page of the group does that.
   A match with one person (also against computer players) has `Alone`: its table is shown at the end, but it is not in the list and never sent.
 - Player code: `<profile>\player.key`, RSA 2048, made once. Code = first 32 hex of sha256(n + "." + e) (base64url). Independent of ClientId (the saves use that one).
