@@ -1,0 +1,316 @@
+// LinkRules.cs : what the members report about their ways to each other, which pair is bad, and over whom a detour helps. No clock, no network: easy to test.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace DeCheLan
+{
+    /// <summary>One member's report, MemberStatus.Links: "1;port;path;forward|id,ms,loss,way|..."</summary>
+    public sealed class LinkReport
+    {
+        public int Port; public bool Path, Forward;     // Path = the service is installed
+        public readonly Dictionary<string, LinkLine> Lines = new Dictionary<string, LinkLine>();
+        public sealed class LinkLine { public int Ms, Loss; public char Way; }     // d direct, r over a server of ZeroTier, v detour over a member, ? not known
+
+        public string Write()
+        {
+            StringBuilder b = new StringBuilder("1;" + Port + ";" + (Path ? 1 : 0) + ";" + (Forward ? 1 : 0));
+            List<string> ids = new List<string>(Lines.Keys); ids.Sort(StringComparer.Ordinal);
+            foreach (string id in ids) b.Append('|').Append(id).Append(',').Append(Lines[id].Ms).Append(',').Append(Lines[id].Loss).Append(',').Append(Lines[id].Way);
+            return b.ToString();
+        }
+
+        /// <summary>null = none (older client) or not readable. It comes from another PC.</summary>
+        public static LinkReport Read(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > 1000) return null;
+            string[] p = s.Split('|'), h = p[0].Split(';'); LinkReport r = new LinkReport();
+            if (h.Length < 4 || h[0] != "1" || !int.TryParse(h[1], out r.Port) || r.Port < 0 || r.Port > 65535) return null;
+            r.Path = h[2] == "1"; r.Forward = h[3] == "1";
+            for (int i = 1; i < p.Length && i <= 8; i++)
+            {
+                string[] f = p[i].Split(','); LinkLine l = new LinkLine();
+                if (f.Length < 4 || f[0].Length != 8 || f[3].Length != 1 || !int.TryParse(f[1], out l.Ms) || !int.TryParse(f[2], out l.Loss)) continue;
+                l.Ms = Math.Max(-1, Math.Min(9999, l.Ms)); l.Loss = Math.Max(0, Math.Min(100, l.Loss)); l.Way = f[3][0];
+                r.Lines[f[0]] = l;
+            }
+            return r;
+        }
+    }
+
+    public sealed class LinkPair { public Member A, B; public int Ms, Loss; public char Way; }
+
+    /// <summary>One pair and what is decided about it, RoomState.Via: "A>C>B:state,...". Everybody sees it, so a new room host goes on with it.</summary>
+    public sealed class Detour
+    {
+        public const string ZeroTier = "zerotier";      // in the place of C: the room host decided to leave the pair as it is
+        public const char Asked = 'q', Agreed = 'y', Refused = 'n', Silent = 't', Useless = 'f', Left = 'z';    // n, t and f wait for the room host to decide
+        public string A, B, C; public char State;       // short ids; C passes the traffic on, A < B
+        public string Key { get { return A + ">" + C + ">" + B; } }
+        public bool Open { get { return State == Refused || State == Silent || State == Useless; } }
+
+        public static List<Detour> Read(string s)
+        {
+            List<Detour> l = new List<Detour>();
+            if (string.IsNullOrEmpty(s) || s.Length > 1500) return l;
+            foreach (string t in s.Split(','))
+            {
+                string[] q = t.Split(':'), p = q[0].Split('>');
+                if (q.Length == 2 && q[1].Length == 1 && p.Length == 3 && p[0].Length == 8 && p[1].Length == 8 && p[2].Length == 8 && p[0] != p[1] && p[1] != p[2] && p[0] != p[2])
+                    l.Add(new Detour { A = p[0], C = p[1], B = p[2], State = q[1][0] });
+            }
+            return l;
+        }
+        public static string Write(List<Detour> l)
+        {
+            if (l.Count == 0) return null;
+            List<string> t = new List<string>(); foreach (Detour d in l) t.Add(d.Key + ":" + d.State);
+            t.Sort(StringComparer.Ordinal); return string.Join(",", t.ToArray());
+        }
+    }
+
+    public static class LinkRules
+    {
+        public const int WarnMs = 180, BadMs = 250, RelayWarnMs = 100, WarnLoss = 5, BadLoss = 10;
+        public const int GainMs = 30;                   // a detour has to be at least this much and a third faster
+        public const int BadForMs = 8000;               // so long before a detour is chosen
+        public const int AnswerMs = 60000;             // the one in the middle has so long to answer
+        public const int ProveMs = 20000;               // so long a detour may take to become good
+
+        public static string Short(string id) { return id == null || id.Length < 8 ? null : id.Substring(0, 8); }
+
+        /// <summary>A number that only moves when it really changed: the report goes to everybody in the room.</summary>
+        public static int Calm(int old, int now)
+        {
+            if (old < 0 || now < 0) return now;
+            return Math.Abs(old - now) < Math.Max(10, old / 5) ? old : now;
+        }
+
+        /// <summary>Every pair with a report from at least one side; the worse of the two counts.</summary>
+        public static List<LinkPair> Pairs(RoomState room)
+        {
+            List<LinkPair> l = new List<LinkPair>();
+            if (room == null) return l;
+            LinkReport[] r = new LinkReport[room.Members.Count];
+            for (int i = 0; i < r.Length; i++) r[i] = room.Members[i].Online && room.Members[i].Status != null ? LinkReport.Read(room.Members[i].Status.Links) : null;
+            for (int i = 0; i < r.Length; i++)
+                for (int j = i + 1; j < r.Length; j++)
+                {
+                    LinkReport.LinkLine x = null, y = null;
+                    if (r[i] == null || r[j] == null) continue;             // an older client on one side never answers: that says nothing about the way
+                    r[i].Lines.TryGetValue(Short(room.Members[j].Id) ?? "", out x); r[j].Lines.TryGetValue(Short(room.Members[i].Id) ?? "", out y);
+                    if (x == null && y == null) continue;
+                    x = x ?? y; y = y ?? x;
+                    LinkPair p = new LinkPair { A = room.Members[i], B = room.Members[j] };
+                    p.Ms = x.Ms < 0 || y.Ms < 0 ? -1 : Math.Max(x.Ms, y.Ms); p.Loss = p.Ms < 0 ? 100 : Math.Max(x.Loss, y.Loss);
+                    p.Way = x.Way == 'v' || y.Way == 'v' ? 'v' : x.Way == 'r' || y.Way == 'r' ? 'r' : x.Way == 'd' || y.Way == 'd' ? 'd' : '?';
+                    l.Add(p);
+                }
+            return l;
+        }
+
+        /// <summary>0 fine, 1 worth a word, 2 will be felt by everybody.</summary>
+        public static int Level(LinkPair p)
+        {
+            if (p.Ms < 0 || p.Ms >= BadMs || p.Loss >= BadLoss) return 2;
+            return p.Ms >= WarnMs || p.Loss >= WarnLoss || (p.Way == 'r' && p.Ms >= RelayWarnMs) ? 1 : 0;
+        }
+
+        public static string Text(LinkPair p)
+        {
+            string s = CoreUtil.Name(p.A) + " ↔ " + CoreUtil.Name(p.B) + ": ";
+            if (p.Ms < 0) return s + "không thấy nhau";
+            s += p.Ms + " ms";
+            if (p.Loss >= WarnLoss) s += ", mất " + p.Loss + "% gói tin";
+            return s + (p.Way == 'r' ? ", đi vòng qua máy chủ ZeroTier" : p.Way == 'v' ? ", nối qua một người trong phòng" : "");
+        }
+
+        public static LinkPair Find(List<LinkPair> l, string a, string b)
+        {
+            foreach (LinkPair p in l) { string x = Short(p.A.Id), y = Short(p.B.Id); if ((x == a && y == b) || (x == b && y == a)) return p; }
+            return null;
+        }
+
+        /// <summary>The worst pairs of the room as one line; null = nothing to say.</summary>
+        public static string Warning(RoomState room)
+        {
+            List<LinkPair> l = Pairs(room); l.RemoveAll(delegate(LinkPair p) { return Level(p) == 0; });
+            if (l.Count == 0) return null;
+            l.Sort(delegate(LinkPair x, LinkPair y) { int c = Level(y).CompareTo(Level(x)); return c != 0 ? c : (y.Ms < 0 ? 99999 : y.Ms).CompareTo(x.Ms < 0 ? 99999 : x.Ms); });
+            LinkPair w = l[0]; string say = "Mạng yếu: " + Text(w) + (l.Count > 1 ? " (và " + (l.Count - 1) + " cặp nữa)" : "") + ".", a = Short(w.A.Id), b = Short(w.B.Id);
+            Detour d = Detour.Read(room.Via).Find(delegate(Detour x) { return (x.A == a && x.B == b) || (x.A == b && x.B == a); });
+            if (d != null && d.State == Detour.Asked) return say + " Đang hỏi " + NameOf(room, d.C) + " cho nối nhờ.";
+            if (d != null && d.State == Detour.Agreed && w.Way != 'v') return say + " " + NameOf(room, d.C) + " đã đồng ý, đang chuyển đường.";
+            if (d != null && d.Open) return say + " Chủ phòng đang chọn người nối giúp.";
+            string lack = d == null ? Lacks(w) : null; if (lack != null) return say + " Muốn nối nhờ người khác trong phòng thì " + lack + " vào Cài đặt bấm «Cài phần nối vòng».";
+            return say + (w.Way == 'r' || w.Ms < 0 ? " Hai người này tắt VPN hoặc WARP, bật UPnP trên modem rồi vào lại phòng thì thường nối thẳng được." : " Cắm dây mạng thay WiFi, tắt tải file sẽ đỡ hơn.");
+        }
+
+        /// <summary>Which end has no path service; null = both have it.</summary>
+        public static string Lacks(LinkPair p)
+        {
+            LinkReport a = LinkReport.Read(p.A.Status.Links), b = LinkReport.Read(p.B.Status.Links); bool x = a == null || !a.Path, y = b == null || !b.Path;
+            return x && y ? CoreUtil.Name(p.A) + " và " + CoreUtil.Name(p.B) : x ? CoreUtil.Name(p.A) : y ? CoreUtil.Name(p.B) : null;
+        }
+
+        /// <summary>One member's ways to all others, one per line; null = nothing measured.</summary>
+        public static string Of(RoomState room, Member m)
+        {
+            List<string> l = new List<string>(); foreach (LinkPair p in Pairs(room)) if (p.A == m || p.B == m) l.Add(Text(p));
+            return l.Count == 0 ? null : string.Join("\n", l.ToArray());
+        }
+
+        /// <summary>Good enough to carry somebody else's traffic: straight, no loss, and not a detour itself.</summary>
+        static bool Leg(List<LinkPair> pairs, List<Detour> all, string x, string c)
+        {
+            LinkPair p = Find(pairs, x, c);
+            if (p == null || p.Ms < 0 || p.Loss >= WarnLoss || p.Way == 'r' || p.Way == 'v') return false;
+            return !all.Exists(delegate(Detour d) { return d.State == Detour.Agreed && ((d.A == x && d.B == c) || (d.A == c && d.B == x)); });
+        }
+
+        /// <summary>Who could be in the middle, best first.</summary>
+        public static List<DetourChoice> Choices(RoomState room, string a, string b)
+        {
+            List<DetourChoice> l = new List<DetourChoice>(); List<LinkPair> pairs = Pairs(room); List<Detour> all = Detour.Read(room.Via);
+            foreach (Member m in room.Members)
+            {
+                string c = Short(m.Id); if (c == null || c == a || c == b || !m.Online || !Leg(pairs, all, a, c) || !Leg(pairs, all, b, c)) continue;
+                l.Add(new DetourChoice { Id = c, Name = CoreUtil.Name(m), Ms = Find(pairs, a, c).Ms + Find(pairs, b, c).Ms });
+            }
+            l.Sort(delegate(DetourChoice x, DetourChoice y) { return x.Ms != y.Ms ? x.Ms.CompareTo(y.Ms) : string.CompareOrdinal(x.Id, y.Id); });
+            return l;
+        }
+
+        public static bool Gains(LinkPair p, int over)
+        {
+            return over < BadMs && (p.Ms < 0 || p.Loss >= BadLoss || (over <= p.Ms - GainMs && over * 3 <= p.Ms * 2));
+        }
+
+        static string Now(LinkPair p) { return p == null ? "" : p.Ms < 0 ? "hiện không thấy nhau" : "hiện " + p.Ms + " ms" + (p.Loss >= WarnLoss ? ", mất " + p.Loss + "% gói tin" : ""); }
+
+        /// <summary>The question this member has to answer now; null = none.</summary>
+        public static DetourAsk AskFor(RoomState room, string myId)
+        {
+            if (room == null || room.Phase != RoomPhase.Waiting) return null;
+            string me = Short(myId); List<Detour> all = Detour.Read(room.Via); List<LinkPair> pairs = all.Count == 0 ? null : Pairs(room);
+            foreach (Detour d in all)
+            {
+                string a = NameOf(room, d.A), b = NameOf(room, d.B); LinkPair p = Find(pairs, d.A, d.B); string now = Now(p); if (now != "") now = " (" + now + ")";
+                if (d.State == Detour.Asked && d.C == me)
+                {
+                    int over = -1; foreach (DetourChoice c in Choices(room, d.A, d.B)) if (c.Id == me) over = c.Ms;
+                    return new DetourAsk { Key = d.Key, Title = "Cho " + a + " và " + b + " nối nhờ máy bạn?", Text = a + " và " + b + " nối với nhau yếu" + now + "."
+                        + (over >= 0 ? " Đi qua máy bạn còn khoảng " + over + " ms." : "") + " Tốn rất ít mạng, máy bạn không bị chậm đi. Bạn rời phòng thì hai người tự trở về đường cũ." + (HasPath(room, me) ? "" : " Lần đầu Windows sẽ hỏi Yes/No một lần để cài phần nối vòng.") };
+                }
+                if (d.Open && room.HostId == myId)
+                {
+                    string c = NameOf(room, d.C);
+                    DetourAsk q = new DetourAsk { Key = d.Key, Pick = true, Title = "Chọn người nối giúp " + a + " và " + b,
+                        Text = (d.State == Detour.Refused ? c + " đã từ chối. " : d.State == Detour.Silent ? c + " không trả lời. " : "Đi qua " + c + " không nhanh hơn. ")
+                            + a + " và " + b + " nối với nhau yếu" + now + ". Chọn người khác, hoặc để nguyên.",
+                        Stay = "Để nguyên" + (p == null || p.Way == '?' ? "" : p.Way == 'r' ? " (qua máy chủ ZeroTier)" : " (nối thẳng)") + (p != null && p.Ms >= 0 ? "  ·  " + p.Ms + " ms" : "") };
+                    foreach (DetourChoice x in Choices(room, d.A, d.B)) if (x.Id != d.C) q.Choices.Add(x);
+                    return q;
+                }
+            }
+            return null;
+        }
+
+        static bool HasPath(RoomState room, string me)
+        {
+            foreach (Member m in room.Members) if (Short(m.Id) == me && m.Status != null) { LinkReport r = LinkReport.Read(m.Status.Links); return r != null && r.Path; }
+            return false;
+        }
+
+        public static string NameOf(RoomState room, string shortId)
+        {
+            foreach (Member m in room.Members) if (Short(m.Id) == shortId) return CoreUtil.Name(m);
+            return "một người";
+        }
+    }
+
+    /// <summary>Room host: finds the pairs that need a detour, waits for the answers and watches whether it helps.</summary>
+    public sealed class DetourPlanner
+    {
+        readonly Dictionary<string, DateTime> _badSince = new Dictionary<string, DateTime>(), _since = new Dictionary<string, DateTime>();
+        readonly Dictionary<string, int> _before = new Dictionary<string, int>();
+
+        static bool Same(Detour d, string a, string b) { return d.A == a && d.B == b; }
+
+        /// <summary>The answer of the one who was asked. Returns the new Via.</summary>
+        public string Answer(RoomState room, string fromId, string key, bool yes)
+        {
+            List<Detour> l = Detour.Read(room.Via); string from = LinkRules.Short(fromId);
+            foreach (Detour d in l) if (d.Key == key && d.C == from && (d.State == Detour.Asked || (d.State == Detour.Agreed && !yes))) { d.State = yes ? Detour.Agreed : Detour.Refused; Remember(room, d); }
+            return Detour.Write(l);
+        }
+
+        /// <summary>The room host decided: member = the next one to ask, null = leave it to ZeroTier.</summary>
+        public string Pick(RoomState room, string key, string member)
+        {
+            List<Detour> l = Detour.Read(room.Via);
+            foreach (Detour d in l)
+                if (d.Key == key && d.Open)
+                {
+                    bool own = member != null && member == LinkRules.Short(room.HostId);        // naming himself is a yes
+                    d.C = member ?? Detour.ZeroTier; d.State = member == null ? Detour.Left : own ? Detour.Agreed : Detour.Asked; Remember(room, d); break;
+                }
+            return Detour.Write(l);
+        }
+
+        void Remember(RoomState room, Detour d)
+        {
+            _since.Remove(d.Key); if (d.State != Detour.Agreed) return;
+            LinkPair p = LinkRules.Find(LinkRules.Pairs(room), d.A, d.B); _before[d.A + d.B] = p != null && p.Way != 'v' && p.Ms >= 0 && p.Loss < LinkRules.BadLoss ? p.Ms : -1;
+        }
+
+        public string Step(RoomState room, DateTime now, Action<string> log)
+        {
+            List<LinkPair> pairs = LinkRules.Pairs(room); List<Detour> keep = new List<Detour>(); bool waiting = room.Phase == RoomPhase.Waiting;
+            Dictionary<string, LinkReport> rep = new Dictionary<string, LinkReport>();
+            foreach (Member m in room.Members)
+            {
+                string s = LinkRules.Short(m.Id); LinkReport r = m.Online && m.Status != null ? LinkReport.Read(m.Status.Links) : null;
+                if (s != null && r != null) rep[s] = r;
+            }
+            foreach (Detour d in Detour.Read(room.Via))
+            {
+                string k = d.A + d.B; bool there = d.C == Detour.ZeroTier || rep.ContainsKey(d.C);
+                if (!rep.ContainsKey(d.A) || !rep.ContainsKey(d.B)) { _badSince.Remove(k); continue; }
+                LinkPair p = LinkRules.Find(pairs, d.A, d.B);
+                if (d.State == Detour.Left || d.Open) { keep.Add(d); continue; }
+                if (!there) { log("links: " + d.Key + " ended, the one in the middle is gone"); _since.Remove(d.Key); _badSince.Remove(k); continue; }
+                if (!_since.ContainsKey(d.Key)) _since[d.Key] = now;
+                double age = (now - _since[d.Key]).TotalMilliseconds;
+                if (d.State == Detour.Asked)
+                {
+                    if (!waiting) _since[d.Key] = now;                          // nobody sees a question inside the game
+                    else if (age > LinkRules.AnswerMs) { d.State = Detour.Silent; log("links: " + d.Key + " no answer"); }
+                    keep.Add(d); continue;
+                }
+                if (!rep[d.A].Path || !rep[d.B].Path || !rep[d.C].Path || !rep[d.C].Forward) { _since[d.Key] = now; keep.Add(d); continue; }       // still waits for the one "Yes" of Windows
+                int before; if (!_before.TryGetValue(k, out before)) before = -1;
+                if (p != null && p.Way == 'v' && p.Ms >= 0 && p.Loss < LinkRules.BadLoss && (before < 0 || p.Ms < before)) _since[d.Key] = now;
+                else if (age > LinkRules.ProveMs) { d.State = Detour.Useless; log("links: " + d.Key + " does not help" + (p == null ? "" : ": " + p.Ms + " ms, " + p.Loss + "% lost, before " + before)); }
+                keep.Add(d);
+            }
+            foreach (LinkPair p in pairs)
+            {
+                string a = LinkRules.Short(p.A.Id), b = LinkRules.Short(p.B.Id); if (string.CompareOrdinal(a, b) > 0) { string t = a; a = b; b = t; }
+                string k = a + b;
+                if (keep.Exists(delegate(Detour d) { return Same(d, a, b); })) continue;
+                if (LinkRules.Level(p) == 0) { _badSince.Remove(k); continue; }
+                if (!_badSince.ContainsKey(k)) _badSince[k] = now;
+                if (!waiting || (now - _badSince[k]).TotalMilliseconds < LinkRules.BadForMs || LinkRules.Lacks(p) != null) continue;     // nobody is asked for something that cannot work
+                foreach (DetourChoice c in LinkRules.Choices(room, a, b))
+                {
+                    if (!LinkRules.Gains(p, c.Ms)) break;
+                    Detour n = new Detour { A = a, B = b, C = c.Id, State = Detour.Asked }; keep.Add(n);
+                    log("links: " + LinkRules.Text(p) + " -> asks " + c.Name + ", about " + c.Ms + " ms"); break;
+                }
+            }
+            return Detour.Write(keep);
+        }
+    }
+}

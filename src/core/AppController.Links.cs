@@ -1,0 +1,161 @@
+// AppController.Links.cs : measures the ways between all players of the room, and the detour over a third one when a pair is bad (LinkRules.cs).
+using System;
+using System.Collections.Generic;
+
+namespace DeCheLan
+{
+    public sealed partial class AppController : IAppLinks
+    {
+        ILinkProbe _links; IPathService _path; DetourPlanner _detours;
+        LinkReport _linkReport = new LinkReport(); DateTime _linkAt = DateTime.MinValue;
+        bool _linksOn, _pathBusy, _pathMissing; string _linkSaid, _askSig, _answered; DetourAsk _ask;
+
+        public void UseLinks(ILinkProbe probe, IPathService path) { Post(delegate { _links = probe; _path = path; }); }
+
+        void EndLinks()
+        {
+            if (_links != null) { try { _links.Dispose(); } catch (Exception e) { _log.Write("end: links " + e.Message); } }
+            if (_path != null) { try { _path.Dispose(); } catch (Exception e) { _log.Write("end: path " + e.Message); } }
+        }
+
+        void LinkStep(DateTime now)
+        {
+            if (_links == null || (now - _linkAt).TotalMilliseconds < 1000) return;
+            _linkAt = now; PathStep();
+            if (_room == null || _myIp == null)
+            {
+                if (!_linksOn) return;
+                _linksOn = false; _links.Stop(); _linkReport = new LinkReport(); _detours = null; _linkSaid = _askSig = _answered = null; _ask = null;
+                if (_path != null) _path.Want(new Dictionary<string, string>(), false);
+                return;
+            }
+            string me = LinkRules.Short(_myId); if (me == null) return;
+            _linksOn = true; _links.Start(me, _myIp);
+
+            Dictionary<string, Member> who = new Dictionary<string, Member>(); Dictionary<string, LinkReport> rep = new Dictionary<string, LinkReport>(); List<LinkPeer> peers = new List<LinkPeer>();
+            foreach (Member m in _room.Members)
+            {
+                string id = LinkRules.Short(m.Id); LinkReport r = m.Status == null ? null : LinkReport.Read(m.Status.Links);
+                if (id == null || id == me || !m.Online || r == null || r.Port == 0) continue;
+                who[id] = m; rep[id] = r; peers.Add(new LinkPeer { Id = id, Ip = m.Ip, Port = r.Port });
+            }
+            _links.SetPeers(peers);
+
+            // own part of the detours the host has chosen
+            bool may = _path != null && _path.Fits(_myIp), installed = may && _path.Installed, pass = false;
+            Dictionary<string, string> routes = new Dictionary<string, string>(); List<string> over = new List<string>();
+            foreach (Detour d in Detour.Read(_room.Via))
+            {
+                if (!may) break;
+                if (d.State != Detour.Agreed) continue;
+                string other = d.A == me ? d.B : d.B == me ? d.A : null;
+                if (d.C == me && who.ContainsKey(d.A) && who.ContainsKey(d.B)) pass = true;
+                if (other == null || !who.ContainsKey(other) || !who.ContainsKey(d.C)) continue;
+                if (rep[d.C].Path && rep[d.C].Forward && rep[other].Path) { routes[who[other].Ip] = who[d.C].Ip; over.Add(other); }      // not before the one in the middle passes traffic on
+            }
+            if (installed) _path.Want(routes, pass);
+
+            LinkReport n = new LinkReport { Port = _links.Port, Path = installed, Forward = installed && pass && _path.Forwarding };
+            foreach (LinkResult x in _links.Results())
+            {
+                if (!who.ContainsKey(x.Id)) continue;
+                LinkReport.LinkLine old, l = new LinkReport.LinkLine { Ms = x.Ms, Loss = x.Loss, Way = over.Contains(x.Id) ? 'v' : Way(who[x.Id].Ip) };
+                if (_linkReport.Lines.TryGetValue(x.Id, out old) && old.Way == l.Way) { l.Ms = LinkRules.Calm(old.Ms, l.Ms); if (Math.Abs(old.Loss - l.Loss) < 5) l.Loss = old.Loss; }
+                n.Lines[x.Id] = l;
+            }
+            _linkReport = n;                            // goes out with the next status
+
+            if (_isHost)
+            {
+                string via = null;
+                if (may) { if (_detours == null) _detours = new DetourPlanner(); via = _detours.Step(_room, now, _log.Write); }
+                PutVia(via);
+            }
+            else _detours = null;
+            DetourAsk q = may ? LinkRules.AskFor(_room, _myId) : null; if (q != null && q.Key == _answered) q = null;
+            if (_answered != null && !Detour.Read(_room.Via).Exists(delegate(Detour d) { return d.Key == _answered && (d.Open || d.State == Detour.Asked); })) _answered = null;
+            string sig = q == null ? null : q.Key + q.Text + q.Stay + q.Choices.Count + (q.Choices.Count > 0 ? q.Choices[0].Id + q.Choices[0].Ms : "");
+            if (sig != _askSig) { _askSig = sig; _ask = q; _dirty = true; if (q != null) _log.Write("links: question " + q.Key + " " + q.Title); }
+            string warn = LinkRules.Warning(_room);
+            if (warn != _linkSaid) { _linkSaid = warn; _dirty = true; _log.Write("links: " + (warn ?? "all pairs fine")); }
+        }
+
+        /// <summary>The path service comes with the group network, one "Yes" for both. Who has the group network from an older client is asked by Windows once,
+        /// when the new client is open; after a No there is only the button on the setup page.</summary>
+        void PathStep()
+        {
+            bool group = _path != null && _vlan != null && (_vlan.Phase == VlanPhase.NoGroup || _vlan.Phase == VlanPhase.Connecting || _vlan.Phase == VlanPhase.Ready), missing = group && !_path.Installed;
+            if (missing != _pathMissing) { _pathMissing = missing; _dirty = true; }
+            if (!missing || _set.PathAsked || _page != Page.Home || _room != null || _busy != null || _setupBusy || _pathBusy || GameBusy) return;
+            _set.PathAsked = true; SaveSettings();
+            Tell("Windows hỏi một lần để cài phần nối vòng, dùng khi hai người nối với nhau bị yếu. Bấm Yes, sau này không hỏi lại.", CheckLevel.Ok);
+            InstallPath(null);
+        }
+
+        void PutVia(string via)
+        {
+            if (via == (string.IsNullOrEmpty(_room.Via) ? null : _room.Via)) return;
+            _log.Write("links: detours now " + (via ?? "none")); _rooms.HostUpdate(delegate(RoomState r) { r.Via = via; });
+        }
+
+        /// <summary>The one in the middle says yes or no.</summary>
+        public void AnswerDetour(string key, bool yes)
+        {
+            Post(delegate
+            {
+                if (_room == null || key == null) return;
+                _log.Write("links: own answer " + key + " " + yes); _answered = key; _ask = null; _askSig = null; _dirty = true;
+                if (yes && _path != null && !_path.Installed) InstallPath(key); else SendAnswer(key, yes);
+            });
+        }
+
+        void SendAnswer(string key, bool yes)
+        {
+            if (_room == null) return;
+            if (_isHost) OnDetour(_myId, key + (yes ? "|1" : "|0")); else _rooms.Send(_room.HostId, "detour", key + (yes ? "|1" : "|0"));
+        }
+
+        void OnDetour(string from, string body)
+        {
+            if (!_isHost || _detours == null || body == null) return;
+            string[] p = body.Split('|'); if (p.Length != 2) return;
+            _log.Write("links: answer of " + CoreUtil.NameOf(_room, from) + ": " + body);
+            PutVia(_detours.Answer(_room, from, p[0], p[1] == "1")); _linkAt = DateTime.MinValue;
+        }
+
+        /// <summary>The room host names the next one to ask (short id), or null = leave it to ZeroTier.</summary>
+        public void PickDetour(string key, string member)
+        {
+            Post(delegate
+            {
+                if (_room == null || !_isHost || _detours == null) return;
+                _log.Write("links: the host picks " + (member ?? "ZeroTier") + " for " + key); _answered = key; _ask = null; _askSig = null; _dirty = true;
+                PutVia(_detours.Pick(_room, key, member)); _linkAt = DateTime.MinValue;
+            });
+        }
+
+        /// <summary>How ZeroTier reaches that player.</summary>
+        char Way(string ip)
+        {
+            if (_vlan == null || _vlan.Phase != VlanPhase.Ready || _vlan.Ip != _myIp || _vlan.Peers == null) return '?';
+            foreach (VlanPeer p in _vlan.Peers) if (p.Ip == ip) return p.Direct ? 'd' : 'r';
+            return '?';
+        }
+
+        public void InstallPath() { Post(delegate { InstallPath(null); }); }
+
+        void InstallPath(string answer)
+        {
+            if (_path == null || _pathBusy) return;
+            _pathBusy = true; string reason = null; _dirty = true;
+            _log.Write("links: asking for admin rights to install the path service");
+            Background("path install", delegate { reason = _path.InstallWithAdmin(); }, delegate
+            {
+                _pathBusy = false; _linkAt = DateTime.MinValue;
+                _log.Write("links: path service " + (reason == null ? "installed" : "not installed: " + reason));
+                Tell(reason ?? "Đã cài phần nối vòng, Windows không hỏi lại nữa.", reason == null ? CheckLevel.Ok : CheckLevel.Warn);
+                if (answer != null) SendAnswer(answer, reason == null);
+            });
+        }
+    }
+}

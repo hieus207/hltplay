@@ -1,0 +1,446 @@
+// NetDiscovery.cs : the room search over UDP.
+//
+// Two sockets: "listen" on 0.0.0.0:<discovery port> (shared with other copies on this PC) hears questions and announcements that were
+// broadcast; "send" is bound to the chosen adapter with a free port, so that a broadcast leaves on that adapter, and gets the answers.
+// A searcher asks by broadcast (255.255.255.255 and the broadcast address of the adapter's network, e.g. 26.255.255.255 for Radmin)
+// and asks every known address directly (needed for Tailscale, which carries no broadcast). A host answers the asker directly and
+// also announces its room by broadcast.
+// Every question and announcement also goes to a multicast group (RoomOptions.MulticastGroup, TTL 1) on the chosen adapter: the
+// ZeroTier group network that comes with the client drops IPv4 broadcast but carries multicast. A room heard twice is one entry
+// (rooms are kept by room id).
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+
+namespace DeCheLan.Net
+{
+    internal sealed class NetDiscovery
+    {
+        sealed class Entry { public RoomInfo Info; public long SeenMs; public int Term, Seat, N; }
+        sealed class Asker { public IPEndPoint Ep; public long SeenMs; }
+
+        readonly object _l = new object();
+        readonly RoomOptions _o;
+        readonly NetLog _log;
+        readonly Func<bool> _frozen;
+        readonly Dictionary<string, Entry> _rooms = new Dictionary<string, Entry>();
+        readonly Dictionary<string, Asker> _askers = new Dictionary<string, Asker>();
+        readonly List<IPEndPoint> _probes = new List<IPEndPoint>();
+        Socket _listen, _send;
+        string _bindIp, _mask;
+        List<IPEndPoint> _broadcast = new List<IPEndPoint>();
+        volatile WDisc _announce;               // set while this client hosts a room
+        string _hiddenRoomId;                   // the room this client is in: not shown in its own list
+        bool _searching;
+        bool _annDirty;
+        long _lastQueryMs, _lastAnnounceMs;
+        bool _closed;
+        bool _started;
+
+        public Action RoomsChanged;                             // called outside of the lock
+        public Action<string, int, WDisc> RivalSeen;            // another host announces the room this client hosts
+
+        public readonly NetPeople People;
+
+        public NetDiscovery(RoomOptions o, NetLog log, Func<bool> frozen)
+        {
+            _o = o; _log = log; _frozen = frozen;
+            People = new NetPeople(o.DiscoveryPort, SendPeople, delegate(string ip) { lock (_l) return NetAdapters.SameNetwork(_bindIp, _mask, ip); });
+            foreach (string p in o.ProbeAddresses) AddProbe(p);
+        }
+
+        void SendPeople(WDisc d, IPEndPoint to)
+        {
+            byte[] b = Wire.Datagram(d); Socket s; List<IPEndPoint> all; lock (_l) { s = _send; all = new List<IPEndPoint>(_broadcast); all.AddRange(_probes); }
+            if (to != null) SendTo(s, b, to); else foreach (IPEndPoint ep in all) SendTo(s, b, ep);
+        }
+
+        public bool Started { get { lock (_l) return _started; } }
+
+        public void AddProbe(string address)
+        {
+            string ip; int port;
+            if (!NetUtil.ParseEndpoint(address, _o.DiscoveryPort, out ip, out port)) return;
+            IPEndPoint ep = new IPEndPoint(IPAddress.Parse(ip), port);
+            lock (_l)
+            {
+                foreach (IPEndPoint e in _probes) if (e.Equals(ep)) return;
+                if (_probes.Count >= 64) _probes.RemoveAt(0);
+                _probes.Add(ep);
+            }
+        }
+
+        /// <summary>(Re)opens the sockets for the adapter with this address. null or "" = whatever Windows chooses.</summary>
+        public void Rebind(string bindIp)
+        {
+            Socket oldListen, oldSend, listen = null, send = null;
+            string mask = NetAdapters.MaskFor(bindIp);
+            List<IPEndPoint> bc = new List<IPEndPoint>();
+            bc.Add(new IPEndPoint(IPAddress.Broadcast, _o.DiscoveryPort));
+            string directed = NetAdapters.BroadcastOf(bindIp, mask);
+            if (directed != null) bc.Add(new IPEndPoint(IPAddress.Parse(directed), _o.DiscoveryPort));
+            IPAddress local = IPAddress.Any, parsedLocal, group = null, parsedGroup;
+            if (NetUtil.ParseIp(bindIp, out parsedLocal)) local = parsedLocal;
+            if (NetUtil.ParseIp(_o.MulticastGroup, out parsedGroup) && parsedGroup.GetAddressBytes()[0] >= 224 && parsedGroup.GetAddressBytes()[0] <= 239) group = parsedGroup;
+            bool multicast = false, moved;
+
+            try
+            {
+                listen = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                listen.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                NoConnReset(listen);
+                listen.Bind(new IPEndPoint(IPAddress.Any, _o.DiscoveryPort));
+                if (group != null)
+                {
+                    try { listen.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(group, local)); multicast = true; }
+                    catch (Exception e) { _log.Write("Tìm phòng: không vào được nhóm multicast " + group + " (" + NetPeer.Describe(e) + "), chỉ dùng broadcast."); }
+                }
+            }
+            catch (Exception e)
+            {
+                NetUtil.CloseQuietly(listen);
+                listen = null;
+                _log.Write("Tìm phòng: không mở được cổng UDP " + _o.DiscoveryPort + " (" + NetPeer.Describe(e) + "). Vẫn hỏi được phòng, nhưng không nghe được thông báo phát chung.");
+            }
+            try
+            {
+                send = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                send.EnableBroadcast = true;
+                NoConnReset(send);
+                try { send.Bind(new IPEndPoint(local, 0)); }
+                catch (SocketException)
+                {
+                    _log.Write("Tìm phòng: máy này không còn địa chỉ " + bindIp + ", dùng mạng mặc định của Windows.");
+                    send.Bind(new IPEndPoint(IPAddress.Any, 0));
+                    local = IPAddress.Any;
+                }
+                if (group != null)
+                {
+                    try
+                    {
+                        if (!local.Equals(IPAddress.Any)) send.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, local.GetAddressBytes());
+                        send.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 1);
+                        send.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastLoopback, true);
+                        bc.Add(new IPEndPoint(group, _o.DiscoveryPort));
+                    }
+                    catch (Exception e) { _log.Write("Tìm phòng: không đặt được multicast cho cổng gửi (" + NetPeer.Describe(e) + "), chỉ dùng broadcast."); }
+                }
+            }
+            catch (Exception e)
+            {
+                NetUtil.CloseQuietly(send);
+                send = null;
+                _log.Write("Tìm phòng: không mở được cổng gửi UDP (" + NetPeer.Describe(e) + "). Danh sách phòng sẽ trống; vẫn vào phòng bằng địa chỉ được.");
+            }
+
+            lock (_l)
+            {
+                if (_closed) { NetUtil.CloseQuietly(listen); NetUtil.CloseQuietly(send); return; }
+                moved = _started && _bindIp != bindIp; oldListen = _listen; oldSend = _send;
+                _listen = listen; _send = send;
+                _bindIp = bindIp; _mask = mask; _broadcast = bc;
+                _started = true;
+                _lastQueryMs = 0; _lastAnnounceMs = 0;
+            }
+            if (moved) People.Forget();
+            NetUtil.CloseQuietly(oldListen);
+            NetUtil.CloseQuietly(oldSend);
+            if (listen != null) { Socket s = listen; NetUtil.StartThread("udp-listen", delegate { ReceiveLoop(s); }); }
+            if (send != null) { Socket s = send; NetUtil.StartThread("udp-send", delegate { ReceiveLoop(s); }); }
+            _log.Write("Tìm phòng: dùng địa chỉ " + (string.IsNullOrEmpty(bindIp) ? "(mặc định)" : bindIp) + ", mặt nạ " + (mask ?? "?")
+                       + ", phát tới " + (directed ?? "255.255.255.255") + (multicast ? " và nhóm " + group : "") + " cổng " + _o.DiscoveryPort + ".");
+        }
+
+        // Windows reports "port unreachable" answers to earlier sends as an error of the next receive; switch that off.
+        static void NoConnReset(Socket s)
+        {
+            try { s.IOControl(unchecked((int)0x9800000C), new byte[] { 0, 0, 0, 0 }, null); } catch (Exception) { }
+        }
+
+        public void Close()
+        {
+            Socket a, b;
+            lock (_l) { _closed = true; a = _listen; b = _send; _listen = null; _send = null; }
+            NetUtil.CloseQuietly(a);
+            NetUtil.CloseQuietly(b);
+        }
+
+        public void SetSearching(bool on)
+        {
+            lock (_l)
+            {
+                if (on && !_searching) _lastQueryMs = 0;
+                _searching = on;
+            }
+        }
+
+        public void SetHiddenRoom(string roomId) { lock (_l) _hiddenRoomId = roomId; }
+
+        /// <summary>The entry of the room this client hosts; null when it hosts none.</summary>
+        public void SetAnnounce(WDisc a)
+        {
+            lock (_l) { _announce = a; _annDirty = true; }
+        }
+
+        public void QueryNow() { lock (_l) _lastQueryMs = 0; }
+
+        public List<RoomInfo> Snapshot()
+        {
+            List<RoomInfo> list = new List<RoomInfo>();
+            lock (_l)
+            {
+                foreach (Entry e in _rooms.Values)
+                    if (e.Info.RoomId != _hiddenRoomId) list.Add(NetClone.Deep(e.Info));
+            }
+            list.Sort(delegate(RoomInfo x, RoomInfo y)
+            {
+                int c = string.Compare(x.Name, y.Name, StringComparison.CurrentCultureIgnoreCase);
+                return c != 0 ? c : string.CompareOrdinal(x.RoomId, y.RoomId);
+            });
+            return list;
+        }
+
+        public RoomInfo Find(string roomId)
+        {
+            lock (_l)
+            {
+                Entry e;
+                return roomId != null && _rooms.TryGetValue(roomId, out e) ? NetClone.Deep(e.Info) : null;
+            }
+        }
+
+        public void Forget(string roomId)
+        {
+            lock (_l) { if (roomId != null) _rooms.Remove(roomId); }
+        }
+
+        /// <summary>Tells everybody that the room is closed, so that it leaves their lists at once.</summary>
+        public void SendGone(string roomId)
+        {
+            WDisc g = new WDisc();
+            g.t = "g"; g.proto = Wire.Proto; g.roomId = roomId;
+            byte[] d = Wire.Datagram(g);
+            List<IPEndPoint> to = new List<IPEndPoint>();
+            Socket s;
+            lock (_l)
+            {
+                s = _send;
+                to.AddRange(_broadcast);
+                foreach (Asker a in _askers.Values) to.Add(a.Ep);
+            }
+            foreach (IPEndPoint ep in to) SendTo(s, d, ep);
+        }
+
+        public void Tick(long now)
+        {
+            bool changed = false;
+            byte[] query = null, announce = null;
+            List<IPEndPoint> queryTo = null, announceTo = null;
+            Socket s;
+            lock (_l)
+            {
+                if (_closed || !_started) return;
+                s = _send;
+                List<string> dead = null;
+                foreach (KeyValuePair<string, Entry> kv in _rooms)
+                    if (now - kv.Value.SeenMs > _o.RoomTtlMs) { if (dead == null) dead = new List<string>(); dead.Add(kv.Key); }
+                if (dead != null)
+                {
+                    foreach (string id in dead) { if (id != _hiddenRoomId) changed = true; _rooms.Remove(id); }
+                }
+                List<string> oldAskers = null;
+                foreach (KeyValuePair<string, Asker> kv in _askers)
+                    if (now - kv.Value.SeenMs > _o.RoomTtlMs + _o.QueryMs) { if (oldAskers == null) oldAskers = new List<string>(); oldAskers.Add(kv.Key); }
+                if (oldAskers != null) foreach (string k in oldAskers) _askers.Remove(k);
+
+                if (_searching && now - _lastQueryMs >= _o.QueryMs)
+                {
+                    _lastQueryMs = now;
+                    WDisc q = new WDisc();
+                    q.t = "q"; q.proto = Wire.Proto; q.n = now;
+                    query = Wire.Datagram(q);
+                    queryTo = new List<IPEndPoint>(_broadcast);
+                    queryTo.AddRange(_probes);
+                }
+                WDisc ann = _announce;
+                if (ann != null && (now - _lastAnnounceMs >= _o.AnnounceMs || (_annDirty && now - _lastAnnounceMs >= 300)))
+                {
+                    _lastAnnounceMs = now;
+                    _annDirty = false;
+                    announce = Wire.Datagram(ann);
+                    announceTo = new List<IPEndPoint>(_broadcast);
+                    foreach (Asker a in _askers.Values) announceTo.Add(a.Ep);
+                }
+            }
+            if (query != null) foreach (IPEndPoint ep in queryTo) SendTo(s, query, ep);
+            if (announce != null) foreach (IPEndPoint ep in announceTo) SendTo(s, announce, ep);
+            if (changed) Fire();
+            People.Tick(now);
+        }
+
+        void Fire()
+        {
+            Action h = RoomsChanged;
+            if (h != null) h();
+        }
+
+        void SendTo(Socket s, byte[] data, IPEndPoint ep)
+        {
+            if (s == null) return;
+            try { s.SendTo(data, ep); }
+            catch (ObjectDisposedException) { }
+            catch (Exception e) { _log.Noise("Tìm phòng: không gửi được tới " + ep + " (" + NetPeer.Describe(e) + ")."); }
+        }
+
+        void ReceiveLoop(Socket s)
+        {
+            byte[] buf = new byte[Wire.MaxDatagram + 1];
+            while (true)
+            {
+                int n;
+                EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                try { n = s.ReceiveFrom(buf, ref from); }
+                catch (ObjectDisposedException) { return; }
+                catch (SocketException e)
+                {
+                    if (e.SocketErrorCode == SocketError.MessageSize || e.SocketErrorCode == SocketError.ConnectionReset) continue;
+                    bool mine;
+                    lock (_l) mine = !_closed && (s == _listen || s == _send);
+                    if (!mine) return;
+                    Thread.Sleep(50);
+                    continue;
+                }
+                catch (Exception) { return; }
+                while (_frozen != null && _frozen()) Thread.Sleep(20);
+                try { Handle(s, buf, n, (IPEndPoint)from); }
+                catch (NetProtocolException) { _log.Noise("Tìm phòng: bỏ một gói lạ từ " + from + "."); }
+                catch (Exception e) { _log.Noise("Tìm phòng: lỗi khi đọc gói từ " + from + ": " + e.GetType().Name + " " + e.Message); }
+            }
+        }
+
+        void Handle(Socket s, byte[] buf, int n, IPEndPoint from)
+        {
+            if (n < 6 || n > Wire.MaxDatagram) return;
+            for (int i = 0; i < 4; i++) if (buf[i] != Wire.UdpMagic[i]) return;
+            WDisc m = NetJson.Parse<WDisc>(buf, 4, n - 4);
+            if (m.t == null) return;
+            long now = NetUtil.Ms;
+            string fromIp = from.Address.ToString();
+
+            if (m.t == "p" || m.t == "i" || m.t == "j") { People.Handle(m, from, now); return; }
+
+            if (m.t == "q")
+            {
+                WDisc ann = _announce;
+                if (ann == null) return;
+                Socket send;
+                lock (_l)
+                {
+                    if (!NetAdapters.SameNetwork(_bindIp, _mask, fromIp)) return;     // asked over an adapter the room is not played on
+                    send = _send;
+                    string key = from.ToString();
+                    Asker a;
+                    if (!_askers.TryGetValue(key, out a))
+                    {
+                        if (_askers.Count >= 256) return;
+                        a = new Asker(); a.Ep = from;
+                        _askers[key] = a;
+                    }
+                    a.SeenMs = now;
+                }
+                WDisc r = new WDisc();
+                r.t = "r"; r.proto = ann.proto; r.n = m.n; r.roomId = ann.roomId; r.room = ann.room; r.term = ann.term; r.seat = ann.seat; r.n2 = ann.n2;
+                SendTo(send, Wire.Datagram(r), from);
+                return;
+            }
+
+            if (m.t == "g")
+            {
+                bool gone = false;
+                lock (_l)
+                {
+                    Entry e;
+                    if (m.roomId != null && _rooms.TryGetValue(m.roomId, out e) && e.Info.HostIp == fromIp)
+                    {
+                        _rooms.Remove(m.roomId);
+                        gone = m.roomId != _hiddenRoomId;
+                    }
+                }
+                if (gone) Fire();
+                return;
+            }
+
+            if (m.t != "r" && m.t != "a") return;
+            RoomInfo info = m.room;
+            if (info == null || !NetUtil.ValidId(info.RoomId) || info.Port < 1 || info.Port > 65535) return;
+            info.Name = NetUtil.OneLine(info.Name, 40, "Phòng");
+            info.HostName = NetUtil.OneLine(info.HostName, 32, "?");
+            info.DataGroup = NetUtil.OneLine(info.DataGroup, 32, "");
+            info.HostIp = fromIp;
+            if (info.Players < 0) info.Players = 0;
+            if (info.MaxPlayers < 1 || info.MaxPlayers > 64) info.MaxPlayers = 8;
+            int ping = -1;
+            if (m.t == "r" && m.n > 0 && now - m.n >= 0 && now - m.n < 10000) ping = (int)(now - m.n);
+
+            WDisc own = _announce;
+            if (own != null && own.roomId == info.RoomId)
+            {
+                // either the echo of the own broadcast, or a second host of the same room
+                if (m.seat != own.seat || m.term != own.term)
+                {
+                    Action<string, int, WDisc> h = RivalSeen;
+                    if (h != null) h(fromIp, info.Port, m);
+                }
+                return;
+            }
+
+            bool changed = false;
+            lock (_l)
+            {
+                Entry e;
+                if (!_rooms.TryGetValue(info.RoomId, out e))
+                {
+                    if (_rooms.Count >= 200) return;
+                    e = new Entry();
+                    info.PingMs = ping;
+                    e.Info = info;
+                    _rooms[info.RoomId] = e;
+                    changed = true;
+                }
+                else
+                {
+                    if (e.Info.HostIp != fromIp || e.Info.Port != info.Port)
+                    {
+                        // two hosts announce the same room for a moment (after a takeover): keep the one that wins
+                        bool newWins = Wins(m.n2, m.term, m.seat, e.N, e.Term, e.Seat);
+                        if (!newWins && now - e.SeenMs < _o.RoomTtlMs / 2) return;
+                    }
+                    int oldPing = e.Info.PingMs;
+                    info.PingMs = ping >= 0 ? ping : oldPing;
+                    if (Sig(e.Info) != Sig(info) || (oldPing < 0) != (info.PingMs < 0) || Math.Abs(oldPing - info.PingMs) >= 10) changed = true;
+                    e.Info = info;
+                }
+                e.SeenMs = now; e.Term = m.term; e.Seat = m.seat; e.N = m.n2;
+                if (info.RoomId == _hiddenRoomId) changed = false;
+            }
+            if (changed) Fire();
+        }
+
+        static string Sig(RoomInfo r)
+        {
+            return r.RoomId + "|" + r.Name + "|" + r.HostName + "|" + r.HostIp + "|" + r.DataGroup + "|" + r.Port + "|" + r.Players + "|" + r.MaxPlayers
+                   + "|" + (int)r.Phase + "|" + (int)r.Mode + "|" + (int)r.HostKind;
+        }
+
+        /// <summary>Which of two hosts of the same room keeps it: the one that has members, then the later generation, then the lower seat.</summary>
+        public static bool Wins(int nA, int termA, int seatA, int nB, int termB, int seatB)
+        {
+            if ((nA > 0) != (nB > 0)) return nA > 0;
+            if (termA != termB) return termA > termB;
+            return seatA < seatB;
+        }
+    }
+}

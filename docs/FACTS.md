@@ -1,0 +1,239 @@
+# Facts about the game and the client
+
+Notes from the work on the client: how Age of Empires (Rise of Rome, build 1998-09-01) behaves, what the client reads and changes in the memory of the running game, and why. No file of the game is ever changed. Everything marked **proven** was measured with running games in December 2026.
+
+`ref/`, `tests/e2e` and `tests/lab` are experiments of the author that need prepared copies of the game; they are not part of the repository.
+
+## 3. The two game versions (**proven**)
+Same program (built 1998-09-01), same code layout, image base 0x400000. They differ in screen sizes, the unit data file and a few details that only matter for computer players and single player.
+
+| | HD (AoE HD 0.5) | R2R (classic, XArena folder `AOE1R`) |
+|---|---|---|
+| exe | `EMPIRESX.EXE`; 4 variants in `patch\` that differ only in screen sizes | `Empiresx.exe`, `Empiresx_n.exe`, `Empiresx_r.exe` |
+| widths | set 1: 1366/1600/1920; set 2: 1600/1920/2560; set 3: 1280/1440/1680; set 4: 1024/1280/1360 | 640/800/1024 |
+| window class and title | `Age of Empires HD` | `Age of Empires Expansion` |
+| unit data | `data\empires.dat` | `data2\empires.dat` |
+
+XArena's own HD folder has `EMPIRESX_HD.EXE` (data `data\empires.dat`) and `EMPIRESX_HDR.EXE` (data `data2\Choson.aio`); its R2R folder has `_n` (`data2\empires.dat`) and `_r` (`data2\Choson.aio`). A folder can therefore offer several variants.
+
+The name of the data file is a zero-terminated string at **VA 0x55a7b8** in the exe. Its SHA-1 tells the group:
+
+| sha1 of the data file | group |
+|---|---|
+| 134f44ed1173d15815a233f149c317d7a9e5993a (HD) | n |
+| 54cb57da5dc158e3093fe8fbea9b3a8dd673521a (R2R) | n |
+| 76d8d8739d502d6cd74435d99581d534c56ecdf1 (HD, GPlay `empireshda.dat`) | a |
+| 244695fbf2097cb0e15051014e5922ab0b9ba974 (R2R, GPlay `empiresr2ra.dat`) | a |
+| 19ba1d0cc172bdbacca0fa1c0cfaa9547eed34a8 (`Choson.aio`, both) | r |
+
+Unknown hash: group `x:` + first 8 hex digits. Players with different groups go out of sync, so the room has one group and every member must have a variant for it. Group n in HD + R2R is **proven**: 9,245 steps of a mixed match with random orders were identical. Groups a and r in mixed matches are assumed from how GPlay and XArena pair the files.
+
+An exe is usable when the bytes at our patch places are the expected ones (section 5), not when its hash is known.
+
+Display:
+- Folder with a cnc-ddraw `ddraw.dll` (XArena's folders): window mode comes from its ini. cnc-ddraw reads the path of the ini from the environment variable `CNC_DDRAW_CONFIG_FILE`, so we can use our own ini without touching the folder. Keys used: `windowed`, `fullscreen` (with windowed=true this is borderless), `border`, `renderer`, `no_compat_warning`. Start it **without** a compatibility layer.
+- Folder without it (plain HD 0.5): inject `data\wndmode.dll` before the program starts (see `ref/aoe.cs`, `launch ... wnd`) and set `__COMPAT_LAYER=DWM8And16BitMitigation HighDPIAware DisableDXMaximizedWindowedMode` for the process, otherwise "Could not initialize graphics system" can appear. wndmode gives a normal window only when the game size is smaller than the screen.
+
+## 4. Network of the game (**proven**)
+- DirectPlay 4 over TCP/IP. The game listens on TCP 2300 (next copy 2301...) and UDP 2350; `C:\Windows\SysWOW64\dplaysvr.exe` holds TCP+UDP **47624** and answers searches. Firewall rules are needed for the game exe, `dplaysvr.exe` and our own exe. DirectPlay is an optional Windows feature (`DISM /Online /Enable-Feature /FeatureName:DirectPlay /All`), present when `C:\Windows\SysWOW64\dpwsockx.dll` exists and `HKLM\SOFTWARE\WOW6432Node\Microsoft\DirectPlay\Service Providers\Internet TCP/IP Connection For DirectPlay` is there.
+- The joiner must type the address of the session creator into DirectPlay's own dialog "Locate Session" (Edit control, then OK = WM_COMMAND 1). `ref/aoe.cs` command `ip` does that. Joining by the LAN address 192.168.1.161 instead of 127.0.0.1 works.
+- Lockstep: every PC simulates the same world. One "turn" of the communication layer holds several world steps, so compare two PCs by world time, never by turn.
+- The game's own service entry in the registry must be the text `@%SystemRoot%\system32\dpwsockx.dll,-3000` or `Internet TCP/IP Connection For DirectPlay` depending on what Windows shows; a value that matches nothing selects the modem.
+
+## 5. Inside the game (32-bit, addresses equal in all known variants)
+Globals: game object pointer `[0x585e88]`, communication object `[0x585df8]`, screen manager 0x588138 (current screen pointer at +0xc, its name pointer at screen+0x1c).
+
+World = `[game+0x3f4]`: +4 match clock in ms, +0x78 random seed, +0x7c own player number (int16), +0x3c number of players incl. nature, +0x40 player pointers.
+
+Communication object: +0x10e4 multiplayer flag, +0x1c "I am the session host", +0x10e0 own number in the session (1 = creator, then by join order), +0x12d8 maximum players (int16), +0x1558 state (3 = lobby or loading, 4 = paused, 5 = running), +0x10c8 turn. 0x424400(i) = is player i present, 0x424370(i) = kind of player i, 0x424800(i) = name of player i (thiscall on the communication object).
+
+Screen names seen: `Main Menu`, `MP Startup Screen`, `Join Screen`, `Create Dialog`, `MP Setup Screen` (the lobby), `Game Screen`, `Achievements Screen`, `Multiplayer Wait Screen`, `Multiplayer Disconnect Screen`, `Main Error Screen`, `OKDialog`.
+
+Menu path with posted keys (WM_KEYDOWN/WM_KEYUP to the game window, no focus needed), **proven**:
+- all: Main Menu: Down, Enter -> MP Startup Screen: Tab, Enter -> Join Screen
+- session creator: Tab, Tab, Enter -> create dialog: Tab, Enter -> MP Setup Screen
+- joiner: Enter (Show Games) -> "Locate Session" dialog: address, OK -> after ~3 s: Tab, Tab, Enter -> MP Setup Screen
+- lobby: click "I'm Ready" / "Start Game" by mouse message (positions scale with the window), or Space with the focus on the check box. Clicks sometimes miss: check the result and repeat. Starting without everybody ready opens an OK dialog.
+Read the current screen before and after each key instead of sleeping blindly.
+Learned with the real client (25/12, `tests/e2e`):
+- cnc-ddraw (XArena) eats the first posted click of a window that does not hold the mouse; the second one arrives. Click an empty spot first (`GameProc.ClickEaten`).
+- a box in front of a screen (`Create Dialog`, `OKDialog`, `Status Screen`) is at screen manager +8, NOT at +0xc: +0xc still says `Join Screen` then (`GameProc.TopScreen`).
+- a screen that has just appeared loses keys: wait 1 s (`MenuSettleMs`).
+- a game window that lost the focus once while it waited on the Join Screen ignores Enter; a click on the button works (`ShowGames`, `JoinButton`).
+
+Patch places and the bytes that must be there first (little endian as in memory):
+| place | bytes | use |
+|---|---|---|
+| 0x54fa4c (world update slot) | 80 03 52 00 | step wrapper: autosave, auto-pause |
+| 0x504f1e (`call 0x501a70`) | E8 4D CB FF FF | after a new match is generated, before the first step: load the save |
+| 0x54f700 (get-text slot) | B0 1A 50 00 | our own texts by string id |
+| 0x48d9a8 (settings list in the lobby) | 8B 0D 88 5E 58 00 | info about the save instead of map settings |
+
+Working reference code (Python assembler, works on both versions): `ref/hook.py` (step wrapper, load, auto-pause), `ref/auto.py` (autosave), `ref/ui.py` (texts), `ref/aoe.cs` (process, memory, input, window picture). Shell scripts show the order of steps.
+
+Folder of the saves, **proven** with HD and R2R (new match, autosave, load): 0x4448b5 `BF 4C A7 55 00` (`mov edi, "savegame\\"`) runs once at the start; with the process still suspended point it to our own string ending in `\` (GameDriver, `SaveDirRef`). ASCII only, spaces are fine.
+
+Save and load, **proven** for 2 players:
+- save: `world->vtbl[0xd8](name)`; load: `world->vtbl[0xcc](name)`; `name` is relative to `savegame\`. After a load: `game+0x9d8[0..8] = -1`, `[0x55b08c] = 1`, `world+0x7c` = own player number, then `0x501a70(0)`.
+- the file is raw deflate; decompressed: offset 12 match clock (uint32 ms), 32 speed (float), 45 random seed, 49 player who saved (int16), 51 number of players incl. nature (int16). A file cut off while it was written fails to inflate to the end: skip it.
+- saves are taken at the same world step on all PCs because every PC uses the same first time and interval.
+- **HD and R2R read each other's saves (proven)**: an HD save loaded by HD + R2R stayed in step for 10,816 steps with random orders, an R2R save loaded by both for 3,850 steps. An R2R file is 28 bytes longer when decompressed; that does not matter.
+- same-version saves of one step differ only in pointers and offset 49, so one file can serve everybody.
+- one save stalls the game about 0.11 s in a small match; about 490 KB per file (estimate 1 to 2 MB with 800 units).
+- autosave uses match time, so a paused match does not save.
+
+Auto-pause after a load, **proven**: at the first world step set the state to paused with the game's own function 0x424080(own number) on every PC, let that one step run, then hold the rest of the turn. F3 on any PC resumes all. Checked with a pause of 2 min 40 s without a break; 515 steps after it were identical.
+
+Texts: string ids 0x25ce (lobby title), 0x25ee (start button), 0x25ed (first settings line), 0x2329 ("GAME PAUSED", room for about 24 characters). Game fonts have no Vietnamese diacritics: inside the game use plain ASCII ("TRAN MOI", "CHOI TIEP TRAN DA LUU - PHUT 4:30", "TAM DUNG 4:30 - BAM F3").
+
+Registry used by the game, shared with XArena and GPlay: `HKCU\Software\Microsoft\Games\Age of Empires\1.00`: `Screen Size` (width as DWORD), `Default Age of Empires Multiplayer Service`, `Default Age Of Empires Player Name`, `Default Age Of Empires MP Gamename`, ... Put back what was there when our match is over (also after a crash of our client).
+
+## 6. Not known yet
+- two real PCs over a virtual LAN; more than 2 players; computer players (the two versions compute them differently, so HD + R2R with computer players may go out of sync); large armies
+- players who picked other player numbers in the game's lobby than their join order
+- what a survivor's world looks like some seconds after another player's process died
+
+## Lost player, resign and ping (**proven** with 3 real games, 25/12, `tests/e2e/e2e3.py`)
+- One game is killed: the others freeze about 0.6 s of match time later. The game takes the lost player out only after about 75 s; then its clock runs on. F3 right after the drop works, so the client pauses by itself.
+- `[game+0x1b0]`: 4 = in a match, 5 = over for this PC ("You have been defeated!"). It changes at once after a resign, also while the match is paused. `player+0x80` (1 won, 2 lost or resigned) changes only with the next world step, the Achievements Screen comes even later and the open map after that. After a drop the client closes the game at the first of these signs (`GameDriver.OwnResult`): 0.5 s after "Yes".
+- With one person left the client closes the last game too: it would show the scores and then the whole map.
+- `comm+0x144+4*i` (i = number in the session): delay in ms between player i and the host, measured by the host and sent to everybody; the host is always 0. The game itself only shows a sign above 300 and 1000. The list of F4 is written by `sprintf` at 0x4854b9 with ebx = entry (entry[0] = i); `GameCode.Ping` adds the delay there. Same bytes in HD and R2R. An own exe with other bytes there simply goes without it.
+- Messages between clients: "list" (joiners fetch the session list in advance), "hold", "forget", "playon" (see `HostBrain.cs`).
+- Firewall: only a recommendation. "Sửa giúp tôi" = `--setup <dir>` (DirectPlay, CDPath); own buttons: `--firewall-allow` (rules of our programs), `--firewall-on` (rules + firewall on).
+
+## Hidden start, lines in the game, room (0.2.5, 25/12)
+- **A minimised window does not work with the DirectDraw of Windows** ("Could not initialize graphics system"), only with cnc-ddraw. What works: the window is shown but cloaked. `GameCode.Cloak` replaces the first `ShowWindow` call of the game (0x418812) and calls `DwmSetWindowAttribute(hwnd, 13 = DWMWA_CLOAK)` inside the game (only the own process may do that). Proven on the real screen in native full screen 1920x1080: the picture of the screen does not change until the lobby.
+- An inactive game draws nothing. Before the cloak is taken away the game is made active (0.2.8: 0.4 s when it was in front all the time; else up to 1.5 s for the standstill to
+  begin, then until it is over). A real full screen game that loses the front is **minimised** by Windows; opening it again stands still for about 3 s: done while it is still cloaked.
+- The menus are message-driven (GetMessage) and take posted keys while cloaked and inactive. Keys which the player presses meanwhile may reach the hidden game when it is the active window.
+- Not used, only read from the code: the exe always tries a DirectPlay lobby start (0x426250) and then opens "MP Setup Screen" directly; a stub in the suspended game could give it the settings without admin rights (dwAppID 0, `SetConnectionSettings` for the own process).
+- Own line below the chat lines: `0x481d70(text)` of the screen at game+0xc24. "GAME PAUSED": show 0x481c50, hide 0x481ca0 of the same screen. `GameLayout.Say` asks the game thread for it; the update hook also runs while the game waits for a lost player.
+- After a drop the game stays in front. Killed game: paused after about 1 s. Pulled cable: the game stands by itself for about 75 s (no F3 possible), the client shows "GAME PAUSED" and the name at once and pauses really as soon as the game goes on.
+- Settings can be opened inside a room (`OpenSetup`), network and group stay locked there; the start of a match leads back to the room page.
+- `--updated <pid>`: the new client is started without inherited handles, otherwise it keeps the room port of the old one.
+- `tests/e2e/real.py`: one game on the real screen. Only when nobody uses the PC (it waits for 40 s without input) or after asking; pictures only while the game is in front.
+
+## Statistics (0.2.6, 25/12)
+
+Read only, src/game/GameStats.cs, every 2 s during a match. Same layout in HD and R2R (3-player test, both worlds give the same numbers).
+
+- world = [game+0x3f4]; count incl. nature = int16 [world+0x3c]; player i = [[world+0x40]+4*i].
+- player: +0x34 score object (+0x1c total score, +0x14 list of entries), +0x44 name ptr, +0x4a own number, +0x50 attributes (float array), +0x80 result (1 won, 2 lost/resigned),
+  +0x8c diplomacy int[9] by player number (1 himself, 2 ally, 3 neutral, 4 enemy), [+0x10c]+0x26 colour 0..7, +0x840 history.
+- attributes: 6 age, 11 living, 19 all units ever, 20 kills, 21 technologies, 37 villagers, 40 military, 43 razings, 44 kill ratio, 49 gold collected.
+  Losses = 19 - 11 (0x4f247d computes 44 = 20 - (19 - 11), not below 0). A player who resigns keeps his units: losses do not jump.
+- history: +0 byte array (population, every 15 s of match time), +0xc count, +4 events {byte type, int sample, int clock ms, next}; type 0/1/2 = Tool/Bronze/Iron reached. It is in the save, so it survives a resume.
+- "Kích" = pressing the button = reached - 120/140/160 s. These research times are the same in every empires.dat here (GPlay, XArena copy, R2R). The page of GPlay uses 210 s for age 4.
+- After a resignation the screen stays at "You have been defeated!" and the phase stays Playing; "Game over. Click Menu/Quit Game to exit." when the match is decided.
+- Numbers are hidden while the own game is in a match and while the room is interrupted (the match may be continued).
+- 20 s without network (C frozen): all three games go on by themselves, nobody has to do anything.
+
+## Straight into the lobby (0.2.7, src/game/GameLobby.cs)
+At the end of its start (0x5011aa -> 0x424850 -> 0x426250) the game always asks DirectPlay whether a lobby program started it. The bytes at 0x4262be
+(same in HD and R2R, compared before use) jump into our block: it waits (messages of the window are still answered) until the client writes "go",
+then gives the game a DPLCONNECTION made by us (0x60 bytes from new, [esi+0x10]) and goes on at 0x426300; "no" goes to 0x4262f2 = main menu as always.
+The id of the session is a hash of the session name, so every PC knows it; address = host IP; service provider TCP/IP. Memory only, nothing on disk.
+- Measured, 3 games on one PC: 12 s from the start button until all are in the lobby, through the menus 36 s.
+- "in the lobby" is only believed when the session number (comm+0x10e0) is not 0: a joiner gets it after 1.5 to 2 s.
+- Falls back to the way through the menus: other bytes, connection refused (game stands at its main menu), 20 s without a result, DCL_WALK set.
+  A creator that went through the menus has a random session id: a joiner that tries to go straight then hangs for over 60 s in Connect. So the creator
+  tells it (GameStatus.Straight -> MemberStatus.Straight -> PrepareJoin/JoinNow(straight)) and the joiners take the menus at once.
+- Real full screen (HD, creator and joiner): nothing seen until the lobby. Seen once: the window lost the front while joining, then the lobby came up with an old picture
+  (all "Open"), the test ended 1 s later: not known how long it stays.
+- Tests: both ways broken on purpose by writing a wrong provider into the block (creator, joiner, both), creator R2R and HD, new match and continued match.
+
+## Teams and the key (0.2.7)
+- Seats 1 3 5 7 = team 1, 2 4 6 8 = team 2. The host moves people (IApp.MoveMember), who gets to seat 1 runs the room (IRoomService.GiveHost, goodbye "handover":
+  the others go to the new host, the old one becomes a member, about 0.1 s). Only while the room waits.
+- In the lobby of the game the client presses the team button of its own row (screen+0x590+4*row, button: x y at +0xc, w h at +0x14, state +0x1f6: 0 = none, 1..).
+  The game sends the team of a joiner to the others when that player ticks "I'm ready". Teams of the match: game+0x994+index, value = state + 1.
+
+## Colours of the texts, time to the lobby, end of a match (0.2.8, 25/12)
+- Real full screen (8 bit, exclusive): when the game loses the front once before its lobby is drawn, all GDI texts that are not white stay black for good (names, player numbers).
+  The surfaces have no palette of their own, GetDC takes the colours of the system palette. `GameCode.TextColours` at 0x438b9b attaches the palette of the game (draw system +0x24)
+  before each GetDC, only in full screen without cnc-ddraw. Same situation on the real screen: 0.2.7 = 0 green / 0 red pixels, 0.2.8 = 798 / 87 = as if the front was never lost.
+  WM_QUERYNEWPALETTE, redraw and WM_ACTIVATEAPP did not help.
+- Time, full screen, creator: 7.8 s from the start to the lobby in sight. About 3 s of it is SetDisplayMode (0x4376d7), 1 s listing the display modes; hidden desktop: 3.6 s.
+  A click into another window while the game starts costs about 3 s more (minimised, opened again).
+- First loser ends the match: own result 2, or 5 with raw byte (4 s limit), or process ended with exit code 0 while playing. Not after a drop. `StatsRules.End` freezes numbers and marks
+  the teams, "stats" with Final goes through the room, the earliest TimeMs wins, room back to Waiting. Tested with 3 real games: resignation and game closed, same table on all three.
+
+## Start in 5 to 7 s instead of 16 to 18 s (after 0.2.8, 25/12, measured on a real screen, 120 Hz)
+- An unseen full screen game that loses the front is minimised and sets its screen up twice more: 6 to 8 s. `HoldFront` gives the front back from our own window and logs who took it ("in front: ..."),
+  `AllowSetForegroundWindow` after the start, a click on our window does not activate it while the game opens (WM_MOUSEACTIVATE in UiHost). Another program the player clicks on still costs time.
+- ddraw.dll of Windows: after ChangeDisplaySettingsEx it waits up to 3000 ms for the event DWM_DX_FULLSCREEN_TRANSITION_EVENT, which never comes when the size does not change. `ShortWait` makes it 100 ms,
+  in the memory of the game only, only when the game is as large as the screen, only when the bytes 68 B8 0B 00 00 56 FF 15 are there exactly once.
+- The list of the display modes is read twice (0.5 s each): the second one (0x437612) is skipped, same object, same flags.
+- On a hidden desktop real full screen always fails with "Could not initialize graphics system" (also without these changes): full screen can only be tested on the real screen.
+- GPlay and XArena start the game through a DirectPlay lobby launch too (HKLM DirectPlay\Applications, command line "lobby"). GPlay = real full screen like ours, XArena = cnc-ddraw, no mode change.
+
+## Match history and the page of the group (0.2.8, link after 0.3.4)
+- Every table is kept in `<profile>\stats\<matchId>.json` (3000 newest). "Lịch sử đấu" lists them; no C is counted in the client, the page of the group does that.
+  A match with one person (also against computer players) has `Alone`: its table is shown at the end, but it is not in the list and never sent.
+- Player code: `<profile>\player.key`, RSA 2048, made once. Code = first 32 hex of sha256(n + "." + e) (base64url). Independent of ClientId (the saves use that one).
+  Travels in MemberStatus.PlayerId, gets into PlayerStats.Id by the player number of the match (WithIds). Another PC = another code, unless the file is copied.
+- Civilization: byte player+0x109 (1 Egyptian .. 16 Macedonian, same numbers as the page of the group). Found by comparing with the lobby.
+- Sending is off until the player pastes the link of the group (`<profile>\site.txt` = link + ids of matches already sent). The program knows no address of its own. `https://host/path#code`: "code" goes along in the signed data; a bare host means /api/lan there. POST, signed;
+  only 4 against 4, ended, own code in it. hello puts the code on the waiting list; the admin links code -> name there (Cài đặt), matches are accepted only from linked codes;
+  matches from before are sent then. The first record of a match stays (id = hash of the match id, all 8 PCs may send).
+- The table of a continued match was never shown (the room stays in load mode with that save): since 0.2.8 hidden only while the match is not `Final`.
+
+## One person alone (0.2.8)
+- The room may start with one person. The lobby of the game wants 2 to 8 players: put "Computer" into the second place, otherwise its start button does nothing.
+- Its save cannot be continued (the load lobby wants two people as well): a crash simply ends such a match. tests/e2e/solo.py
+- Continuing a match of several people WITH computer players: not tested.
+- "Rời phòng" by own wish in a running match = lost (AppController.GiveUp), not when somebody is offline or the clock stands.
+- A resign or quit while the match clock stands or in the first seconds after a lost connection ends nothing (GameDriver.MayEnd): that is a drop, to be continued.
+
+## Links between the players and the detour (2026-12-25)
+- The game talks from every PC to every other PC, so every PAIR counts. `net/LinkProbe.cs` asks every member twice a second (UDP 47803, 32 bytes), result in `MemberStatus.Links`. Questions sent before the first answer do not count as lost (the other PC did not know us yet).
+- `core/LinkRules.cs`: 180 ms or 5 % loss = a word, 250 ms or 10 % = bad; a pair over a ZeroTier server counts from 100 ms. The room host's client plans (`DetourPlanner`), the plan is `RoomState.Via` ("A>C>B:state"), so a new room host goes on with it.
+- Questions only in the waiting phase: the one in the middle says yes or no (60 s); no / silence / does not help within 20 s -> the room host picks another one or "Để nguyên", then nobody is asked again for that pair.
+- The detour = a /32 way on A and B over C, C's ZeroTier adapter passes traffic on, ICMP redirects off on A and B. Set by the Windows service `DeCheLanPath` (`vlan/PathHost.cs`, a copy of our exe in Program Files\DeCheLAN, SYSTEM, start on demand by whoever sits at the PC). One order form over a local pipe, only addresses 29.x.x.x, only the ZeroTier adapter. 15 s silence or a closed pipe -> everything is put back; not stored in Windows for good.
+- Installed together with the group network (same "Yes"). Who has the group network from 0.2.8 or older is asked by Windows once when the new client opens (`Settings.PathAsked`), afterwards only the button on the setup page. Removed by "Gỡ mạng của nhóm".
+- Tests: core `LinksTest.cs`, net (three probes on 127.0.0.1), vlan (orders refused), `tests/vlan/path-try.ps1` = the real service on this PC. The real service passed on one PC (folder is Program Files (x86), we are 32-bit). NOT tested: a real detour between three homes.
+
+## Name (0.3.0, 25/12)
+- The program is called **HLTPlay** for everybody who looks at it (window, web page, download HLTPlay.exe). Kept on purpose under the old name, so nobody loses anything and 0.2.x can update and play along: %APPDATA%\DeCheLAN, `Wire.App`, the signed text of version.json, firewall rule "De Che LAN", service DeCheLanPath, the session id, build\DeCheLAN.exe.
+
+## People in the network and invitations (after 0.3.0, 26/12)
+- `src/net/NetPeople.cs`: every client says "p" (id, name, state, address) each 4 s, by broadcast/multicast and directly to known people and vlan peers; forgotten after 13 s, "Gone" on exit. An invitation "i" is repeated up to 5 times until the answer "j" (got / no / busy) comes. Only senders of the same network are heard.
+- `src/core/AppController.People.cs`: own state (Free, InRoom, Playing, Busy), popup of an invitation open 60 s, "lost" after 6 s without an answer; accepting = JoinByIp.
+- Clients up to 0.3.0 do not speak it: they neither appear in the list nor can be invited, rooms work as before (`E2E_EXE_B=<old exe>` in tests/e2e/e2e.py checks that).
+- TextBox template (Theme.xaml): the TextBox adds its Padding to the content host by itself, so the ScrollViewer must have no Margin; the hint gets Padding + 2 px. Otherwise caret and hint stand at different places.
+
+## Changing the group takes long (measured 26/12 on one PC: 97 s; later 37 to 66 s)
+- ZeroTier 1.16.2 starts `powershell.exe New-/Remove-NetFirewallRule` for its ICMP rules: two when a network is left, two when one is joined, one after the other, and answers no question meanwhile. Loading the module NetSecurity took 13 to 18 s on that PC (an empty PowerShell 1 s): a virus scanner reads every script again. Seen in the Windows logs "Firewall" (2052, 2097) and "Windows PowerShell".
+- So it cannot be made shorter from our side. `VlanState.Step/Leaves/SinceUtc/UsualMs` say where it stands; `VirtualLan.Connect` publishes at once; silence of the service (timeout) during a change is "Connecting", not "ServiceDown"; `vlan-time.txt` in the profile keeps how long it took the last time.
+- `E2E_LAN=1` lets e2e.py use the LAN card, so that the group can be changed while a test runs.
+
+## Published exe and test exe (0.3.1)
+- `tools/release.ps1` builds twice: `release/test-HLTPlay-X.exe` with, and `release/HLTPlay-X.exe` without (symbol RELEASE) --headless, --shots, --desktop, --loopback-test and FakeApp. e2e needs the first one.
+
+## Colours and civilisations of a saved match (after 0.3.1, 26/12)
+- `SavePlayer.Civ/Color/Team` come from the numbers read during the match (`MatchRules.AddLooks`), go into `matches/<id>.json` at the first numbers (so they survive a dead PC) and with the save to the others in the room. Older matches take them from `stats/<id>.json`, in memory only. Computer players are not listed.
+
+## Saves: which ones are offered and kept (0.3.2)
+- Limits: `SaveLimits` in Contracts.cs, 3 per match (autosave rotation has 3 slots too) and 10 over all matches, newest match first. `SaveStore.List()` offers exactly these; `Prune()` deletes the rest and runs before every list (start of the client, every autosave, before a start). Never deleted: other names or tags, files younger than 10 minutes, unreadable files younger than a day. So during a match a few files more than 10 can lie there for some minutes.
+- The save written at the drop (slot x) is offered now. `MatchRecord.DropSaveMs` = latest clock at which it is trusted (drop clock + 5 s). It is 0 (not offered) when a game had already taken the player out, or did so within 10 s real time after the save was asked for. Normally the game needs about 75 s for that. 84 of 84 x saves in the logs were written by the game thread at a world step.
+- `MatchRecord.Past` keeps the drop clocks of earlier attempts, so that saves from after a drop are not offered (and do not push the good ones out) once the match was continued.
+- Checked with fakes and with a copy of a real save folder (22 -> 10 files). Checked with real games on 26/12: x save written 0.5-2.5 s after the kill, continued from it, sync values equal 25 s later: 3 PCs (HD, R2R, HD; 0:35), 2 PCs (HD + R2R), and new host with a 0.3.1 member (`e2e.py`, `e2e3.py` with E2E_QUICK=1 and a third argument; both now check the offer and the sync). An x save refreshes the list of saves at once, not after the usual 3 s. A cut network (`E2E_CUT`): 1 = C is back after 15 s with its game, the match goes on by itself; 2 = C comes back without its game, continued from the x save that was written while the world stood still, in sync on 3 PCs.
+- Panel "Chơi tiếp từ": two columns, one per side, sorted by colour, real colours of the save. Without two clear sides: two columns without a heading.
+- 0.3.2 released on 26/12/2026.
+
+## Colours of a new match by the seats (0.3.3)
+- "Player" buttons of the lobby: screen+0x570+4*row, state +0x1f6 = colour - 1. The number of each row lies in game+0xac4+row (byte, 1..8), default row + 1. A joiner's number goes to the others when he ticks "I'm ready", like the team.
+- A busy game misses clicks (real run 26/12: 2 of 8 lost, C stopped at the number of A, both got ONE civilisation). `GameDriver.Choose` counts moves and lost clicks apart. After "I'm ready" the number is locked.
+- Two people with the same number share one civilisation (0x505a8f..). Computer players take the first number that no person has (0x505ae4..), so they never collide. The world number of a player stays the order of joining, whatever the colour.
+- Client: seat -> colour `MatchRules.ColourOfSeat` (left 1..4, right 5..8 from the top). The host puts them into `MatchPlan.Colours`, only when every member has `MemberStatus.App` (0.3.3 and later); otherwise nobody chooses, because an older client would keep the number of its row.
+- Room of a match that goes on: everybody at the place of his colour (`MatchRules.SavePlaces`; older matches with other colours: the two sides side by side), number shown = colour (`ShownNumber`), not the number inside the save. No list of numbers any more: the host drags people, that is `AssignSavePlayer`. What he arranged stays (`AssignPlayers` used to undo it at the next step); choosing a save starts anew (`AssignAnew`).
+- Room page: one head with name, code, address, "Mời bạn" and the kind of match; "Rời phòng" at the bottom left; the note about the network only when friends cannot simply come in by the code.
+
+## Không còn nút sẵn sàng (0.3.3)
+- Phòng không còn "Sẵn sàng": chủ phòng bấm Bắt đầu lúc nào cũng được, miễn mọi người đang nối và máy chơi được. `Member.Ready` vẫn còn trong gói tin; client mới tự đặt true mỗi khi phòng đang chờ, vì chủ phòng dùng bản tới 0.3.2 vẫn đòi.
+- Đang chọn quân trong game mà có người thoát game (cầm key hay không), hoặc người cầm key rời phòng: lần vào trận bị hủy, mọi máy đóng game và ở lại phòng, có báo tên người thoát. Thử bằng 3 game thật 26/12: 5,8 giây sau khi key bấm Cancel cả ba về phòng. Game R2R của người khác sập (c0000005) ngay khi người mở phòng thoát, game của key thì 5 giây sau mới tắt, nên `HostBrain.Gone` chờ rồi mới nêu tên.
+
+## Sửa trong 0.3.4
+- Màn hình con của phòng game ("Game Settings Screen", các "... Dialog") không phải là đang vào trận: `GameRules.IsLobbyPart`. 0.3.3 trở về trước báo Loading, 2 phút sau cả phòng bị đóng game; `Stage.Loading` giờ quay lại `Stage.Lobby` khi mọi người đều InLobby.
+- `GameStatus.Number`/`MemberStatus.Number`: số (màu) đang giữ khi client không chọn được màu đã định. `HostBrain.Twins` báo tên hai người trùng số, vào trận kiểu đó thì hủy. Hai người tự chọn chung một số thì không đụng tới.
+- Hủy vào trận thì đóng cả game đã kịp vào trận. Trận cũ còn người đánh thì hỏi chủ phòng trước khi bắt đầu trận khác.
