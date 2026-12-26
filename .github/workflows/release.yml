@@ -1,0 +1,28 @@
+# A pushed tag v1.2.3 becomes a release: the published exe is fetched from the download page and has to match
+# the SHA-256 in the message of the tag, which comes from the PC that built and signed it.
+name: release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - shell: bash
+        run: |
+          version="${TAG#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="HLTPlay-$version.exe"
+          tag=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
+          gh api "repos/$GH_REPO/git/tags/$tag" --jq .message > notes.md
+          sha=$(grep -oiE '\b[0-9a-f]{64}\b' notes.md | head -1)
+          curl -fsS --retry 5 --retry-all-errors -o "$file" "https://hieulaptop.host/aoe/$file"
+          echo "$sha  $file" | sha256sum -c -
+          gh release create "$TAG" "$file" --verify-tag --title "HLTPlay $version" --notes-file notes.md
