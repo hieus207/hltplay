@@ -225,12 +225,13 @@ namespace DeCheLan.GameCtl
         }
 
         /// <summary>Stands in for the first ShowWindow(hwnd, how) of the game: the window is shown, but Windows is told not to draw it ("cloaked"). DirectDraw refuses a
-        /// minimised or hidden window. open = start of a thread routine that takes the cloak away again. result at + 0x1f8, 0 = done.</summary>
+        /// minimised or hidden window. As a tool window it has no button in the taskbar until GameDriver.InTaskbar. open = start of a thread routine that takes the cloak away again. result at + 0x1f8, 0 = done.</summary>
         public static byte[] Cloak(uint at, uint loadLibrary, uint getProcAddress, out uint open)
         {
             uint dll = at + 0x180, fn = at + 0x190, on = at + 0x1f0, off = at + 0x1f4, res = at + 0x1f8, wnd = at + 0x1fc;
             GameAsm a = new GameAsm(at);
             a.X("55 8BEC").X("8B4508").X("A3", wnd).X("68", on).J("E8", "set");
+            a.X("6AEC").X("FF7508").X("FF15", GameRules.GetWindowLongImport).X("0D", 0x80).X("50").X("6AEC").X("FF7508").X("FF15", GameRules.SetWindowLongImport);     // extended style |= WS_EX_TOOLWINDOW
             a.X("6A04").X("FF7508").X("FF15", GameRules.ShowWindowImport).X("5D C20800");       // SW_SHOWNOACTIVATE
             a.L("open").X("68", off).J("E8", "set").X("33C0 C20400");
             a.L("set").X("68", dll).X("B8", loadLibrary).X("FFD0").X("85C0").J("0F84", "no");
@@ -244,6 +245,15 @@ namespace DeCheLan.GameCtl
             BitConverter.GetBytes(1).CopyTo(all, 0x1f0); BitConverter.GetBytes(0xffffffffu).CopyTo(all, 0x1f8);
             open = a.AddressOf("open");
             return all;
+        }
+
+        /// <summary>Stands in for "put the settings of the last room back" (game): all of them but the size of the map, which stays what it is now.</summary>
+        public static byte[] KeepMap(uint at)
+        {
+            GameAsm a = new GameAsm(at);
+            a.X("8B4C2404").X("FFB1", GameRules.MapSize).X("51").X("FF15", 0x7ec0afu);
+            a.X("8B0D", GameRules.GameObject).X("B8", 0x5078f0u).X("FFD0").X("C20400");        // SetMapSize(what was pushed first)
+            return a.Done();
         }
 
         public static byte[] PingCall(GameLayout y)

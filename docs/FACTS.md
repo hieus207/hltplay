@@ -113,6 +113,25 @@ Registry used by the game, shared with XArena and GPlay: `HKCU\Software\Microsof
 - `--updated <pid>`: the new client is started without inherited handles, otherwise it keeps the room port of the old one.
 - `tests/e2e/real.py`: one game on the real screen. Only when nobody uses the PC (it waits for 40 s without input) or after asking; pictures only while the game is in front.
 
+### While it is hidden, and what the room starts with (after 0.3.7, 26/12)
+- **No button in the taskbar**: a cloaked window still gets one. `GameCode.Cloak` makes it a tool window (WS_EX_TOOLWINDOW) before it is shown; `GameDriver.InTaskbar` takes the style away and calls `ITaskbarList.AddTab`. Taking the style away alone is not enough (tried with a small window, Windows 11).
+- **No sounds**: 0x4a4a50 plays a sound, its `je out` at 0x4a4a6c (no sound driver) becomes a `jmp`, and is put back in `Front()`. Not a `jne`: without a sound driver that would run into the driver calls.
+- Room of a new match (screen "MP Setup Screen"): `push 3` at 0x48a219 is the map size (0 Tiny, 1 Small, 2 Medium, 3 Large, 4 Huge, 5 Gigantic; kept at [0x585e88]+0xa7c). 8 people in the room: 5, else 3. HD and R2R: exwe.dll keeps the settings of the last room and puts them back right after that (0x7ea1bb: push game, call [0x7ec0af]). `GameCode.KeepMap` lets it do so for all but the size of the map.
+- The loop at 0x48a31a gives each row a random civilisation 1..16 (bytes at +0xa94); 0x48c359 draws again for each empty row while the room is open, 0x48e59d when the rows are set back. Now all three write 17 = "Random" in the list, the game draws lots at the start of the match (0x505948). A joiner shows what the host sent until he chooses himself (screen+0x72c). Nothing of this for a saved match.
+
+### Network map of the room (after 0.3.7, 26/12)
+- Button "Sơ đồ mạng" beside "Người chơi", src/ui/NetMap.cs. Only draws what `LinkRules.Pairs` already knows (both PCs measure each other twice a second, the worse side counts); colours = `LinkRules.Level`, so they agree with the warning line.
+- More than 5 players: numbers only for the own lines and the weak ones, all numbers of one player when the mouse is on his computer or after a click.
+- The room host manages the detours here (`IAppLinks.SetDetour`): the map opens with the list of weak lines, a click on a line shows who can carry it, "Để nguyên" takes a detour back. Only while the room waits. The first question to the best one in the middle is still automatic; the host gets no question window any more, only a notice and the highlighted button. The one in the middle always gets his own question.
+- All lines of one player weak while others have a good one = his own network, the panel says so (nobody in the middle can help).
+
+### Rooms of every network (after 0.3.7, 26/12)
+- Box beside "Phòng trong mạng": all networks (default) or one (`Settings.NetOnly` + `AdapterId`). Same box in the settings. Joining a new group goes back to all.
+- Only the search covers every network (`NetDiscovery.SetNets`, one more socket per adapter, silent while in a room). A room lives on ONE network, because the games talk to each other's address directly: ours is made on the group network if it is up, else on the recommended adapter. Entering a room (`UseNetworkOf`) switches to the network of that room and leaving it switches back.
+- Search port 47801 held by another program: the client listens on 47814, then 47827, and everything for 47801 is sent to all three (`NetDiscovery.Ports`). With all three held it still finds rooms, as long as the other side can listen: the answers come to a free port. Before 0.3.8 one side could be blocked, not both. Room port TCP 47800 and measuring port 47803 fall back to any free port, the room list carries it.
+- After the key is given away the old host tells everybody to drop its address; without that others were sent to the old one for half of `RoomTtlMs`, and a late echo of the own announcement could put the old room into the own list.
+- A client with --loopback-test uses search port 48801 instead of 47801: its rooms are never in the list of a normal client. That is why a room taken over by a test bot is not found; with normal clients giving the key away, leaving and finding the room again works (NetTest).
+
 ## Statistics (0.2.6, 25/12)
 
 Read only, src/game/GameStats.cs, every 2 s during a match. Same layout in HD and R2R (3-player test, both worlds give the same numbers).

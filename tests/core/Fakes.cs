@@ -56,8 +56,9 @@ namespace DeCheLan
         }
     }
 
-    public class FakeRoomService : IRoomService, IPeopleNet
+    public class FakeRoomService : IRoomService, IPeopleNet, IRoomNets
     {
+        public string Nets; public void SetNets(List<string> others, bool search) { Nets = string.Join(",", others.ToArray()) + (search ? "" : "!"); }
         // people: everybody of the hub sees everybody at once
         public Person MeNow; public bool Deaf; public readonly List<string> Asked = new List<string>();
         public event Action PeopleChanged; public event Action<RoomInvite> Invited; public event Action<string, string> InviteAnswered;
@@ -129,12 +130,14 @@ namespace DeCheLan
             }
         }
 
+        public string JoinedAs;
         public void JoinRoom(string ip, int port, Member me)
         {
+            JoinedAs = me.Ip + "|" + MyIp;
             lock (_hub.Gate)
             {
                 RoomState s = _hub.State;
-                if (s == null) { RaiseClosed("Không thấy phòng nào ở địa chỉ " + ip + ". Hỏi lại chủ phòng địa chỉ đúng."); return; }
+                if (s == null) { RaiseClosed("Chủ phòng đã đóng phòng."); return; }
                 MyId = me.Id;
                 Member old = CoreUtil.FindMember(s, me.Id);
                 if (old != null) { old.Online = true; old.Nickname = me.Nickname; old.Ip = me.Ip; old.Status = CoreUtil.Copy(me.Status); old.Ready = false; }

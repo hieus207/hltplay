@@ -70,6 +70,33 @@ namespace DeCheLan
         }
     }
 
+    public static class NetSummaryOf
+    {
+        /// <summary>This address is on the network of this adapter. A point-to-point adapter says nothing about that, only its own address counts.</summary>
+        public static bool Reaches(AdapterInfo a, string ip)
+        {
+            if (a == null || string.IsNullOrEmpty(ip) || string.IsNullOrEmpty(a.Ip)) return false; if (a.Ip == ip) return true;
+            System.Net.IPAddress x, m, y; if (!System.Net.IPAddress.TryParse(a.Ip, out x) || !System.Net.IPAddress.TryParse(a.Mask ?? "", out m) || !System.Net.IPAddress.TryParse(ip, out y)) return false;
+            byte[] xb = x.GetAddressBytes(), mb = m.GetAddressBytes(), yb = y.GetAddressBytes(); if (xb.Length != 4 || mb.Length != 4 || yb.Length != 4) return false;
+            if (mb[3] >= 254 && xb[0] == 100) return yb[0] == 100 && (yb[1] & 0xC0) == (xb[1] & 0xC0);       // Tailscale
+            for (int i = 0; i < 4; i++) if ((xb[i] & mb[i]) != (yb[i] & mb[i])) return false;
+            return true;
+        }
+        /// <summary>The adapter an address belongs to: the narrowest network that has it (a LAN 10.x/8 may enclose a virtual 10.147.1.x/24), first = the one that wins between equals.</summary>
+        public static AdapterInfo Of(List<AdapterInfo> all, string ip, AdapterInfo first = null)
+        {
+            AdapterInfo best = first != null && Reaches(first, ip) ? first : null;
+            if (all != null) foreach (AdapterInfo a in all) if (a != best && Reaches(a, ip) && (best == null || Bits(a) > Bits(best))) best = a;
+            return best;
+        }
+        static int Bits(AdapterInfo a)
+        {
+            System.Net.IPAddress m; int n = 0; if (!System.Net.IPAddress.TryParse(a.Mask ?? "", out m)) return 0;
+            foreach (byte b in m.GetAddressBytes()) for (int i = 0; i < 8; i++) if ((b & (1 << i)) != 0) n++;
+            return n;
+        }
+    }
+
     public static class LinkRules
     {
         public const int WarnMs = 180, BadMs = 250, RelayWarnMs = 100, WarnLoss = 5, BadLoss = 10;
@@ -169,6 +196,21 @@ namespace DeCheLan
             return !all.Exists(delegate(Detour d) { return d.State == Detour.Agreed && ((d.A == x && d.B == c) || (d.A == c && d.B == x)); });
         }
 
+        /// <summary>The detour of this pair, null = none (short ids, any order).</summary>
+        public static Detour For(RoomState room, string a, string b)
+        {
+            return Detour.Read(room.Via).Find(delegate(Detour x) { return (x.A == a && x.B == b) || (x.A == b && x.B == a); });
+        }
+
+        /// <summary>What is decided about it, as a sentence; null = nothing.</summary>
+        public static string Say(RoomState room, Detour d, LinkPair p)
+        {
+            if (d == null) return null;
+            string c = NameOf(room, d.C);
+            return d.State == Detour.Left ? "Chủ phòng chọn để nguyên đường này." : d.State == Detour.Asked ? "Đang chờ " + c + " đồng ý cho nối nhờ." : d.State == Detour.Refused ? c + " đã từ chối."
+                : d.State == Detour.Silent ? c + " không trả lời." : d.State == Detour.Useless ? "Đi qua " + c + " không nhanh hơn." : p != null && p.Way == 'v' ? "Đang nối nhờ " + c + "." : c + " đã đồng ý, đang chuyển đường.";
+        }
+
         /// <summary>Who could be in the middle, best first.</summary>
         public static List<DetourChoice> Choices(RoomState room, string a, string b)
         {
@@ -208,7 +250,7 @@ namespace DeCheLan
                     string c = NameOf(room, d.C);
                     DetourAsk q = new DetourAsk { Key = d.Key, Pick = true, Title = "Chọn người nối giúp " + a + " và " + b,
                         Text = (d.State == Detour.Refused ? c + " đã từ chối. " : d.State == Detour.Silent ? c + " không trả lời. " : "Đi qua " + c + " không nhanh hơn. ")
-                            + a + " và " + b + " nối với nhau yếu" + now + ". Chọn người khác, hoặc để nguyên.",
+                            + a + " và " + b + " nối với nhau yếu" + now + ".",
                         Stay = "Để nguyên" + (p == null || p.Way == '?' ? "" : p.Way == 'r' ? " (qua máy chủ ZeroTier)" : " (nối thẳng)") + (p != null && p.Ms >= 0 ? "  ·  " + p.Ms + " ms" : "") };
                     foreach (DetourChoice x in Choices(room, d.A, d.B)) if (x.Id != d.C) q.Choices.Add(x);
                     return q;
@@ -257,6 +299,17 @@ namespace DeCheLan
                     d.C = member ?? Detour.ZeroTier; d.State = member == null ? Detour.Left : own ? Detour.Agreed : Detour.Asked; Remember(room, d); break;
                 }
             return Detour.Write(l);
+        }
+
+        /// <summary>The room host chooses for any pair, also one that is not weak or already has a detour. Only while the room waits: nobody sees a question inside the game.</summary>
+        public string Set(RoomState room, string a, string b, string member)
+        {
+            if (a == null || b == null || a == b || member == a || member == b || room.Phase != RoomPhase.Waiting) return room.Via;
+            if (string.CompareOrdinal(a, b) > 0) { string t = a; a = b; b = t; }
+            List<Detour> l = Detour.Read(room.Via); l.RemoveAll(delegate(Detour x) { return Same(x, a, b); });
+            bool own = member != null && member == LinkRules.Short(room.HostId);
+            Detour d = new Detour { A = a, B = b, C = member ?? Detour.ZeroTier, State = member == null ? Detour.Left : own ? Detour.Agreed : Detour.Asked };
+            l.Add(d); Remember(room, d); return Detour.Write(l);
         }
 
         void Remember(RoomState room, Detour d)

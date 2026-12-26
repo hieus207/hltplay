@@ -228,7 +228,7 @@ namespace DeCheLan
                 {
                     if (Stop) throw new StopException();
                     if (_p != null && _p.Exited) throw new GameGoneException();
-                    StayQuiet(); HoldFront();
+                    StayQuiet(); HoldFront(); InTaskbar();
                     int d = Math.Min(left, 50);
                     Thread.Sleep(d); left -= d;
                 } while (left > 0);
@@ -360,7 +360,7 @@ namespace DeCheLan
                         _p.WriteU32(GameRules.SaveDirRef + 1, s);
                         _log.Write("save folder of the game: " + O.SaveDir);
                     }
-                    _uncloak = 0;
+                    _uncloak = 0; _outOfTaskbar = _soundOff = false; _taskbarNext = 0;
                     if (_quiet)
                     {
                         if (Same(GameRules.CallShowWindow, GameRules.ShowWindowBytes))
@@ -372,8 +372,10 @@ namespace DeCheLan
                             byte[] call = { 0xE8, 0, 0, 0, 0, 0x90 };
                             BitConverter.GetBytes(at - (GameRules.CallShowWindow + 5)).CopyTo(call, 1);
                             _p.Write(GameRules.CallShowWindow, call);
+                            _outOfTaskbar = true;
                         }
                         else { _quiet = O.Variant.HasCncDdraw; _log.Write((_quiet ? "start minimised" : "start in sight") + ": other bytes at " + GameRules.CallShowWindow.ToString("x")); }
+                        if (_quiet && Same(GameRules.PlaySound, GameRules.PlaySoundBytes)) { _p.Write(GameRules.PlaySound + 3, GameRules.SoundOff); _soundOff = true; }
                     }
                     if (_show == DisplayMode.Full && !O.Variant.HasCncDdraw)
                     {
@@ -470,6 +472,7 @@ namespace DeCheLan
             void Install()
             {
                 Set(GamePhase.Starting, "Đang cài phần lưu trận vào game…");
+                if (O.LoadFile == null) RoomDefaults();
                 foreach (KeyValuePair<uint, byte[]> e in GameRules.Expected)
                 {
                     byte[] have = _p.TryRead(e.Key, e.Value.Length);
@@ -677,7 +680,12 @@ namespace DeCheLan
                 bool coloured = O.LoadFile != null || O.Colour < 1 || O.Colour > 8 || Choose("colour", GameRules.LobbyColours, O.Colour - 1);
                 for (int i = 1; i < GameRules.LobbyTries && !coloured; i++) { Sleep(500); coloured = Choose("colour", GameRules.LobbyColours, O.Colour - 1); }      // only while he does not see the window
                 if (O.LoadFile == null && O.Team > 0) Choose("team", GameRules.LobbyTeams, O.Team);
-                if (O.LoadFile == null) Reveal("lobby of the game");
+                if (O.LoadFile == null)
+                {
+                    uint g = _p.U32(GameRules.GameObject); byte[] civ = _p.TryRead(g + GameRules.Civilisations, 8);
+                    _log.Write("lobby: map size " + _p.U32(g + GameRules.MapSize) + ", civilisations " + (civ == null ? "?" : BitConverter.ToString(civ)));
+                    Reveal("lobby of the game");
+                }
                 while (true)
                 {
                     Sleep(200);
@@ -743,8 +751,8 @@ namespace DeCheLan
                     if (b != 0 && _p.ScreenName() == "MP Setup Screen" && sw >= 640 && sh >= 480)
                     {
                         double x = (_p.U32(b + GameRules.PanelX) + _p.U32(b + GameRules.PanelW) / 2.0) / sw, y = (_p.U32(b + GameRules.PanelX + 4) + _p.U32(b + GameRules.PanelW + 4) / 2.0) / sh;
-                        state = _p.I16(b + GameRules.ButtonState);
-                        while (state >= 0 && moves < GameRules.LobbyMoves && clicks - moves < GameRules.LobbyMisses && x > 0 && x < 1 && y > 0 && y < 1)
+                        state = _p.I16(b + GameRules.ButtonState); long since = Now;       // not for ever: the player does not see the game meanwhile
+                        while (state >= 0 && Now - since < GameRules.LobbyChooseMs && _p.ScreenName() == "MP Setup Screen" && moves < GameRules.LobbyMoves && clicks - moves < GameRules.LobbyMisses && x > 0 && x < 1 && y > 0 && y < 1)
                         {
                             if (state == want)                  // a click that was thought lost may still come
                             {
@@ -808,6 +816,53 @@ namespace DeCheLan
                 if (!_quiet || _p == null || _uncloak != 0 || _p.Window == IntPtr.Zero || GameNative.IsIconic(_p.Window)) return;
                 if (!_cameUp) { _cameUp = true; _log.Write("window minimised"); }
                 GameNative.ShowWindowAsync(_p.Window, 7);
+            }
+
+            bool _outOfTaskbar, _soundOff; long _taskbarNext;
+
+            /// <summary>Shown now: the game gets its button in the taskbar. DirectDraw may put back the old style of the window later, so it is looked at again now and then.</summary>
+            void InTaskbar()
+            {
+                if (_quiet || !_outOfTaskbar || _p == null || _p.Window == IntPtr.Zero || Now < _taskbarNext) return;
+                _taskbarNext = Now + 2000;
+                try
+                {
+                    int style = GameNative.GetWindowLongA(_p.Window, -20);
+                    if ((style & 0x80) == 0) return;
+                    GameNative.SetWindowLongA(_p.Window, -20, style & ~0x80);
+                    if (_show != DisplayMode.Full) GameNative.SetWindowPos(_p.Window, IntPtr.Zero, 0, 0, 0, 0, 0x4037);        // the frame of a normal window: no size, place, order, activation; without waiting
+                    if (!string.IsNullOrEmpty(O.DesktopName)) return;
+                    ITaskbarList bar = (ITaskbarList)new TaskbarList();
+                    bar.HrInit(); bar.AddTab(_p.Window); Marshal.ReleaseComObject(bar);
+                    _log.Write("button in the taskbar");
+                }
+                catch (GameGoneException) { throw; }
+                catch (Exception e) { _log.Write("button in the taskbar: " + e.Message); }
+            }
+
+            /// <summary>What the room of a new match starts with: Random for everybody, and the map by the number of people. The players can change both.
+            /// exwe.dll would put the size of the last room back over it.</summary>
+            void RoomDefaults()
+            {
+                foreach (object[] c in GameRules.RoomCivilisation)
+                    if (Same((uint)c[0], (byte[])c[1])) _p.Write((uint)c[0], (byte[])c[2]);
+                    else _log.Write("civilisations left alone: other bytes at " + ((uint)c[0]).ToString("x"));
+                byte[] map = _p.TryRead(GameRules.RoomMapSize, GameRules.RoomMapSizeBytes.Length), known = (byte[])GameRules.RoomMapSizeBytes.Clone();
+                if (map != null) known[1] = map[1];              // other games have another size there
+                if (map != null && BitConverter.ToString(map) == BitConverter.ToString(known))
+                {
+                    _p.Write(GameRules.RoomMapSize + 1, new byte[] { GameRules.MapFor(O.TotalPlayers) });
+                    _log.Write("map size of the room: " + GameRules.MapFor(O.TotalPlayers) + " instead of " + map[1]);
+                }
+                else _log.Write("map size left alone: other bytes at " + GameRules.RoomMapSize.ToString("x"));
+                if (Same(GameRules.OldSettings, GameRules.OldSettingsBytes))
+                {
+                    uint at = _p.Alloc(0x40); byte[] call = { 0xE8, 0, 0, 0, 0, 0x90 };
+                    _p.Write(at, GameCode.KeepMap(at));
+                    BitConverter.GetBytes(at - (GameRules.OldSettings + 6 + 5)).CopyTo(call, 1);
+                    _p.Write(GameRules.OldSettings + 6, call);
+                }
+                else _log.Write("settings of the last room left alone: other bytes at " + GameRules.OldSettings.ToString("x"));
             }
 
             bool _shortWait;
@@ -884,7 +939,9 @@ namespace DeCheLan
                     _log.Write("drawn unseen for " + (Now - t) + " ms, longest standstill " + busy + " ms, was in front: " + was + (small ? ", minimised" : ""));
                 }
                 if (_uncloak != 0) { _p.RunThread(_uncloak, 0, 3000); _log.Write("cloak off: result " + _p.U32(_cloakRes).ToString("x")); _uncloak = 0; }
+                if (_soundOff) { _soundOff = false; _p.Write(GameRules.PlaySound + 3, GameRules.SoundOn); }
                 if (_p.Window == IntPtr.Zero) return;
+                InTaskbar();
                 if (GameNative.IsIconic(_p.Window)) GameNative.ShowWindow(_p.Window, 9);
                 if (!string.IsNullOrEmpty(O.DesktopName)) return;
                 GameNative.SetForegroundWindow(_p.Window);

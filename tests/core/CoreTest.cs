@@ -147,6 +147,21 @@ static partial class CoreTest
         a.Vlan.Set(VlanPhase.Ready, "29.44.9.7"); s.Settle();
         Check(a.S.Room != null && a.S.Page == Page.Room && a.Rooms.MyIp == "29.44.9.7", "the empty room moved to the group: " + a.Rooms.MyIp);
 
+        // 0.3.8: rooms of every network; the network of the room is used while in it
+        a.App.LeaveRoom(); s.Settle();
+        Check(a.S.AllNets && a.S.MyIp == "29.44.9.7" && a.Rooms.Nets == "10.0.0.1", "every network is searched, the group is the main one: " + a.S.MyIp + " + " + a.Rooms.Nets);
+        a.App.JoinRoom(new RoomInfo { RoomId = "lanroom1", Name = "LAN", HostIp = "10.0.0.77", Port = 47800 }); s.Settle();
+        Check(a.Rooms.JoinedAs == "10.0.0.1|10.0.0.1", "a room on the LAN is entered with the LAN address: " + a.Rooms.JoinedAs);
+        a.App.LeaveRoom(); s.Run(1000); a.App.GoHome(); s.Settle();
+        Check(a.S.Room == null && a.S.MyIp == "29.44.9.7", "out of it again: the group is the main one: " + a.S.MyIp);
+        string lan = a.S.Adapters.Find(delegate(AdapterInfo x) { return x.Ip == "10.0.0.1"; }).Id;
+        a.App.SetAdapter(lan); s.Settle();
+        Check(!a.S.AllNets && a.S.MyIp == "10.0.0.1" && a.Rooms.Nets == "29.44.9.7!", "one network chosen: only that: " + a.S.MyIp + " + " + a.Rooms.Nets);
+        a.App.SetAdapter("*"); s.Settle();
+        AdapterInfo wide = new AdapterInfo { Id = "w", Ip = "10.0.0.5", Mask = "255.0.0.0" }, narrow = new AdapterInfo { Id = "n", Ip = "10.147.1.5", Mask = "255.255.255.0" }; List<AdapterInfo> two = new List<AdapterInfo> { wide, narrow };
+        Check(NetSummaryOf.Of(two, "10.147.1.9", wide) == narrow && NetSummaryOf.Of(two, "10.2.0.1", narrow) == wide && NetSummaryOf.Of(two, "29.1.1.1") == null, "the narrowest network that has the address");
+        Check(a.S.AllNets && a.S.MyIp == "29.44.9.7" && a.Rooms.Nets == "10.0.0.1", "back to all of them");
+
         s = Room("An", "Binh");
         a = s.Clients[0]; Client b = s.Clients[1];
         a.Net.Items.Add(new AdapterInfo { Id = "zt", Name = "ZeroTier", Kind = "ZeroTier", Ip = "29.44.9.7", Mask = "255.0.0.0", IsVirtualLan = true });

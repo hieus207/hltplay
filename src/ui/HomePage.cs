@@ -30,6 +30,7 @@ namespace DeCheLan
 
         readonly Dictionary<string, RoomRow> _rows = new Dictionary<string, RoomRow>();
         AppState _s;
+        readonly ComboBox _netPick; readonly TextBlock _createNet; string _netSig;
         bool _roomNameTouched, _updating, _enterCode;
         string _actionsSig, _peerSig;
         Action _emptyClick;
@@ -87,6 +88,12 @@ namespace DeCheLan
             _ipHint = Ui.Find<TextBlock>(Root, "IpHint");
 
             _resumeBtn.Click += delegate { _view.Do("OpenRoomForResume", delegate { _app.OpenRoomForResume(); }); };
+            _netPick = Ui.Find<ComboBox>(Root, "NetPick"); _createNet = Ui.Find<TextBlock>(Root, "CreateNet");
+            _netPick.SelectionChanged += delegate
+            {
+                ComboBoxItem it = _netPick.SelectedItem as ComboBoxItem; if (_updating || it == null) return;
+                string id = it.Uid; _view.Do("SetAdapter " + (id == "*" ? "tất cả" : "một mạng"), delegate { _app.SetAdapter(id); });
+            };
             _refresh.Click += delegate { _view.Do("RefreshRooms", delegate { _app.RefreshRooms(); }); };
             _emptyAction.Click += delegate { if (_emptyClick != null) _emptyClick(); };
             _roomName.TextChanged += delegate { if (!_updating) _roomNameTouched = true; };
@@ -236,7 +243,7 @@ namespace DeCheLan
                     row = new RoomRow(this);
                     _rows[key] = row;
                 }
-                row.Update(r);
+                AdapterInfo on = s.AllNets && s.Adapters != null && s.Adapters.Count > 1 ? NetSummaryOf.Of(s.Adapters, r.HostIp) : null; row.Update(r, on == null || on.Id == s.AdapterId ? null : NetSummary.Kind(s, on));
                 int at = _rooms.Children.IndexOf(row.Root);
                 if (at != index)
                 {
@@ -303,6 +310,9 @@ namespace DeCheLan
             }
             _netDot.Fill = Ui.B(level == CheckLevel.Ok ? "Ok" : (level == CheckLevel.Warn ? "Warn" : "Bad"));
             Ui.SetText(_netTitle, title);
+            NetSummary.Fill(_netPick, s, ref _netSig, false); _netPick.IsEnabled = _netPick.Items.Count > 0;
+            bool many = s.AllNets && n.Adapter != null && s.Adapters != null && s.Adapters.Count > 1; Ui.Show(_createNet, many);
+            if (many) Ui.SetText(_createNet, "Phòng mở trên: " + NetSummary.Kind(s, n.Adapter) + ". Muốn mở trên mạng khác thì chọn mạng đó ở bên trái.");
             Ui.SetText(_netHint, hint);
 
             Ui.Show(_groupCard, card);
@@ -563,7 +573,7 @@ namespace DeCheLan
                 };
             }
 
-            public void Update(RoomInfo r)
+            public void Update(RoomInfo r, string net)
             {
                 _info = r;
                 bool load = r.Mode == MatchMode.Load;
@@ -579,7 +589,7 @@ namespace DeCheLan
                 _kind.BorderBrush = Ui.B(hd ? "BronzeDim" : "Line2");
                 _kind.Background = hd ? Brushes.Transparent : Ui.B("Bg3");
                 Ui.Show(_kind, r.HostKind != GameKind.Unknown);
-                Ui.SetText(_sub, "Chủ phòng " + (r.HostName ?? "?") + "  ·  " + Ui.GroupName(r.DataGroup));
+                Ui.SetText(_sub, "Chủ phòng " + (r.HostName ?? "?") + (net == null ? "" : "  ·  " + net) + "  ·  " + Ui.GroupName(r.DataGroup));
                 Ui.SetText(_mode, load ? "Chơi tiếp trận cũ" : "Trận mới");
                 _mode.Foreground = Ui.B(c);
                 string phase = Ui.PhaseText(r.Phase);

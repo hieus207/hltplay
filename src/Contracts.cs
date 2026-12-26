@@ -372,6 +372,9 @@ namespace DeCheLan
     public sealed class RoomInvite { public string Key, FromId, FromName, RoomName, Address; public int Players; }
 
     /// <summary>The room service implements this too.</summary>
+    /// <summary>The room search on more than the network we play on.</summary>
+    public interface IRoomNets { void SetNets(List<string> others, bool search); }      // addresses of the other adapters; search = false: their rooms are not shown
+
     public interface IPeopleNet
     {
         void SetMe(Person me);                          // what the others see
@@ -408,6 +411,7 @@ namespace DeCheLan
         public string GameDir;
         public string SaveDir;                          // where the matches are saved; null = the player was not asked yet (then the savegame folder of the game)
         public string AdapterId;
+        public bool NetOnly;                            // rooms of AdapterId only; false = of every network of this PC
         public DisplayMode Display;
         public string LastRoomIp;                       // to offer "back to the room"
         public int LastRoomPort;
@@ -438,7 +442,8 @@ namespace DeCheLan
         public bool SetupBusy;
         public List<string> GameFolders = new List<string>();   // suggestions
         public List<AdapterInfo> Adapters = new List<AdapterInfo>();
-        public string AdapterId;
+        public string AdapterId;                        // the network our own room is made on (and the only one that is searched while AllNets is false)
+        public bool AllNets;
         public string MyIp;
         public string SaveDir;                          // folder of the saves: the chosen one, or our suggestion while Settings.SaveDir is null
         public UpdateState Update;                      // newer version of the client (ContractsUpdate.cs); null = none known
@@ -477,7 +482,7 @@ namespace DeCheLan
         void SetNickname(string name);
         void SetGameDir(string dir);
         void SetSaveDir(string dir);
-        void SetAdapter(string adapterId);
+        void SetAdapter(string adapterId);              // "*" = every network
         void SetDisplay(DisplayMode mode);
         void RecheckSetup();
         void FixSetup();                                // asks for admin rights

@@ -78,6 +78,11 @@ static class GameTest
         Check("product Step() builds: " + step.Length + " bytes, thread routine at +" + (remote - y.Step).ToString("x") + " (new code, no reference to compare)", step.Length > 200 && remote > y.Step && remote < y.Step + step.Length);
         GameLayout y2 = new GameLayout(0x03210000); uint r2;
         Check("product Step() at another base has the same length", GameCode.Step(y2, y2.AutoName + 16, 5, out r2).Length == step.Length && r2 - y2.Step == remote - y.Step);
+        Check("map of the room: 8 people Gigantic, fewer Large", GameRules.MapFor(8) == 5 && GameRules.MapFor(7) == 3 && GameRules.MapFor(2) == 3 && GameRules.MapFor(1) == 3);
+        Check("keep the map size when the old settings come back", Hex(GameCode.KeepMap(M)) == "8b4c2404ffb17c0a000051ff15afc07e008b0d885e5800b8f0785000ffd0c20400");
+        uint open; byte[] cloak = GameCode.Cloak(M, 0x11111111, 0x22222222, out open);
+        Check("cloak: tool window before the window is shown", Hex(cloak).Contains("6aecff7508ff1528a87d000d80000000506aecff7508ff1550a87d006a04ff7508ff15f4a77d00"));
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file)), "cloak.bin"), cloak);
     }
 
     static void Local(string work)

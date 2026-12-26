@@ -140,6 +140,28 @@ static partial class CoreTest
         Check(a.S.DetourAsk == null && d.S.DetourAsk == null && e.S.DetourAsk == null && Count(Via(s), Detour.Left) == 1, "ZeroTier chosen: nobody is asked again");
         Check(w.Paths[Ip(1)].Routes.Count == 0 && a.S.LinkWarn != null, "nothing changed, the warning stays");
 
+        // 0.3.8: the host decides on the network map, also without having been asked
+        string ka = LinkRules.Short(b.S.MyId), kb = LinkRules.Short(s.Clients[2].S.MyId), kd = LinkRules.Short(d.S.MyId);
+        b.App.SetDetour(ka, kb, kd); s.Run(1500);
+        Check(d.S.DetourAsk == null && Count(Via(s), Detour.Left) == 1, "map: only the host can set it");
+        a.App.SetDetour(ka, kb, kd); s.Run(1500);
+        Check(d.S.DetourAsk != null && !d.S.DetourAsk.Pick && a.S.DetourAsk == null && Count(Via(s), Detour.Asked) == 1, "map: the named one is asked, also one who refused before: " + Via(s));
+        d.App.AnswerDetour(d.S.DetourAsk.Key, false); s.Run(1500);
+        Check(d.S.DetourAsk == null && a.S.DetourAsk != null && a.S.DetourAsk.Pick, "map: refused, the host has to choose again");
+        a.App.SetDetour(kb, ka, kd); s.Run(1500);
+        Check(d.S.DetourAsk != null && a.S.DetourAsk == null, "map: the same one again, the question is there again");
+        d.App.AnswerDetour(d.S.DetourAsk.Key, true); s.Run(6000);
+        Check(Count(Via(s), Detour.Agreed) == 1 && w.Paths[Ip(3)].Forward && w.Paths[Ip(1)].Routes.Count == 1 && a.S.LinkWarn == null, "map: agreed and in use: " + Via(s));
+        a.App.SetDetour(ka, kb, null); s.Run(5000);
+        Check(Count(Via(s), Detour.Left) == 1 && !w.Paths[Ip(3)].Forward && w.Paths[Ip(1)].Routes.Count == 0, "map: taken back, the old way again: " + Via(s));
+        s.Run(60000); Check(d.S.DetourAsk == null && e.S.DetourAsk == null && a.S.DetourAsk == null, "map: nobody is asked after that");
+        a.App.SetDetour(ka, kb, LinkRules.Short(a.S.MyId)); s.Run(5000);
+        Check(Count(Via(s), Detour.Agreed) == 1 && w.Paths[Ip(0)].Forward && a.S.DetourAsk == null, "map: the host over himself needs no question");
+        a.App.SetDetour(ka, kb, null); s.Run(3000); w.Paths[Ip(0)].Has = false; int asked = w.Paths[Ip(0)].Asked;
+        a.App.SetDetour(ka, kb, LinkRules.Short(a.S.MyId)); Wait(s, delegate { return w.Paths[Ip(0)].Has; }); s.Run(5000);
+        Check(w.Paths[Ip(0)].Asked == asked + 1 && w.Paths[Ip(0)].Forward && Count(Via(s), Detour.Agreed) == 1, "map: the host without the service is asked by Windows: " + Via(s));
+        string via = Via(s); StartNew(s); a.App.SetDetour(ka, kb, null); s.Run(3000); Check(Via(s) == via, "map: nothing is changed during a match");
+
         Console.WriteLine("links: the host names himself; the detour does not help; an end refuses the service");
         w = new FakeWays { DetourSlow = true }; w.Ms[FakeWays.K(Ip(1), Ip(2))] = 300; w.Ms[FakeWays.K(Ip(0), Ip(1))] = 60;
         s = Net(w, true, "An", "Bao", "Cuong", "Dung"); a = s.Clients[0]; b = s.Clients[1]; d = s.Clients[3];

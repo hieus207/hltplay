@@ -192,7 +192,7 @@ namespace DeCheLan
             Ui.Show(_nickChip, hasNick && s.Page != Page.Setup);
             Ui.SetRaw(_nickText, st.Nickname);
             NetSummary net = NetSummary.From(s);
-            Ui.Show(_netChip, s.Page != Page.Setup);
+            Ui.Show(_netChip, s.Page != Page.Setup && s.Page != Page.Home);        // the home page has the networks beside its rooms
             Ui.SetText(_netText, net.Short);
             _netDot.Fill = Ui.B(net.Level == CheckLevel.Ok ? "Ok" : (net.Level == CheckLevel.Warn ? "Warn" : "Bad"));
             Ui.Show(_settingsBtn, s.Page != Page.Setup);
@@ -377,7 +377,7 @@ namespace DeCheLan
         }
 
         // ------------------------------------------------------------------ questions about the ways between the players
-        string _linkOpen, _linkAnswered; Action _confirmNoAction;
+        string _linkOpen, _linkAnswered, _pickSaid; Action _confirmNoAction;
         /// <summary>Counts the questions of this kind: the window flashes for each.</summary>
         public int LinkQuestions { get; private set; }
 
@@ -385,8 +385,14 @@ namespace DeCheLan
         {
             IAppLinks app = App as IAppLinks; if (app == null) return;
             DetourAsk q = s.Page == Page.Room ? s.DetourAsk : null;
+            if (q != null && q.Pick)        // the room host chooses on the network map
+            {
+                if (q.Key != _pickSaid) { _pickSaid = q.Key; LinkQuestions++; if (!_room.MapIsOpen) Notice(q.Text + " Mở «Sơ đồ mạng» để chọn.", CheckLevel.Warn); }
+                q = null;
+            }
+            else _pickSaid = null;
             RoomInvite inv = s.Page == Page.Home ? s.InviteAsk : null;
-            string want = q != null ? q.Key + (q.Pick ? "|pick" : "|ask") : inv != null ? "inv|" + inv.Key : null;
+            string want = q != null ? q.Key + "|ask" : inv != null ? "inv|" + inv.Key : null;
             if (want != _linkAnswered) _linkAnswered = null;
             if (_linkOpen != null && want != _linkOpen) { _confirmNoAction = null; CloseConfirm(false); }                     // settled without this answer
             if (want == null || _linkOpen != null || _linkAnswered != null || AskOpen || !string.IsNullOrEmpty(s.Busy)) return;
@@ -399,22 +405,7 @@ namespace DeCheLan
             }
             Ask(q.Title, q.Text, "Đồng ý", "Từ chối", delegate { app.AnswerDetour(q.Key, true); });
             _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary"); _linkOpen = want; LinkQuestions++;
-            _confirmNoAction = q.Pick ? (Action)delegate { app.PickDetour(q.Key, null); } : delegate { app.AnswerDetour(q.Key, false); };
-            if (!q.Pick) return;
-            Ui.Show(_confirmYes, false); Ui.Show(_confirmNo, false);
-            int n = 0;
-            foreach (DetourChoice c in q.Choices)
-            {
-                if (++n > 6) break;
-                string id = c.Id; Button b = new Button(); b.SetResourceReference(FrameworkElement.StyleProperty, n == 1 ? "BtnPrimary" : "Btn");
-                b.Content = Lang.T(c.Name + (s.IsHost && c.Id == LinkRules.Short(s.MyId) ? " (máy bạn)" : "") + "  ·  khoảng " + c.Ms + " ms"); b.Height = 36; b.Margin = new Thickness(0, 8, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Stretch;
-                b.Click += delegate { _confirmAction = delegate { app.PickDetour(q.Key, id); }; CloseConfirm(true); };
-                _confirmChoices.Children.Add(b);
-            }
-            if (n == 0) { TextBlock t = new TextBlock { Text = Lang.T("Không còn ai trong phòng nối tốt với cả hai người."), TextWrapping = TextWrapping.Wrap }; t.SetResourceReference(FrameworkElement.StyleProperty, "Small"); _confirmChoices.Children.Add(t); }
-            Button stay = new Button { Content = Lang.T(q.Stay), Height = 36, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
-            stay.SetResourceReference(FrameworkElement.StyleProperty, "Btn"); stay.Click += delegate { CloseConfirm(false); };
-            _confirmChoices.Children.Add(stay); if (Live) stay.Focus();
+            _confirmNoAction = delegate { app.AnswerDetour(q.Key, false); };
         }
 
         void CloseConfirm(bool yes)
@@ -504,6 +495,27 @@ namespace DeCheLan
             if (s.Adapters == null) return null;
             foreach (AdapterInfo a in s.Adapters) if (a.Id == s.AdapterId) return a;
             return null;
+        }
+
+        public static bool IsGroup(AppState s, AdapterInfo a) { return a != null && s.Vlan != null && s.Vlan.Phase == VlanPhase.Ready && !string.IsNullOrEmpty(s.Vlan.Ip) && s.Vlan.Ip == a.Ip; }
+        public static string Kind(AppState s, AdapterInfo a) { return IsGroup(s, a) ? "Mạng của nhóm" : a.Kind; }
+
+        /// <summary>The list of networks, the same on the home page and in the settings: all of them first, then the group, then the others.</summary>
+        public static void Fill(ComboBox box, AppState s, ref string sig, bool wide)
+        {
+            List<AdapterInfo> list = new List<AdapterInfo>(s.Adapters ?? new List<AdapterInfo>());
+            string now = s.AdapterId + "#" + s.AllNets; foreach (AdapterInfo a in list) now += ";" + a.Id + "," + Kind(s, a) + "," + a.Ip + "," + a.Name + "," + a.Recommended;
+            if (now == sig || box.IsDropDownOpen) return;
+            sig = now; box.Items.Clear(); ComboBoxItem sel = null;
+            int g = list.FindIndex(delegate(AdapterInfo a) { return IsGroup(s, a); }); if (g > 0) { AdapterInfo x = list[g]; list.RemoveAt(g); list.Insert(0, x); }
+            if (list.Count > 0) { sel = new ComboBoxItem { Uid = "*", Content = Lang.T("Tất cả mạng"), Tag = Lang.T(list.Count + " mạng") }; box.Items.Add(sel); }
+            foreach (AdapterInfo a in list)
+            {
+                string label = Lang.T(Kind(s, a)); if (wide && !string.IsNullOrEmpty(a.Name) && a.Name != a.Kind) label += " (" + a.Name + ")";
+                ComboBoxItem it = new ComboBoxItem { Uid = a.Id ?? "", Content = label + "  ·  " + a.Ip }; if (wide && a.Recommended) it.Tag = Lang.T("nên dùng");
+                box.Items.Add(it); if (a.Id == s.AdapterId && !s.AllNets) sel = it;
+            }
+            box.SelectedItem = sel;
         }
 
         public static NetSummary From(AppState s)

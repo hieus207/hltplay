@@ -30,8 +30,12 @@ namespace DeCheLan.Net
         readonly Dictionary<string, Asker> _askers = new Dictionary<string, Asker>();
         readonly List<IPEndPoint> _probes = new List<IPEndPoint>();
         Socket _listen, _send;
+        /// <summary>Another network of this PC. The rooms on it are asked for with a socket of its own; a room is never announced there.</summary>
+        sealed class Ear { public string Ip, Mask; public Socket S; public List<IPEndPoint> To; }
+        List<Ear> _ears = new List<Ear>(); bool _earsOn = true;
         string _bindIp, _mask;
         List<IPEndPoint> _broadcast = new List<IPEndPoint>();
+        volatile WDisc _lastOwn;                // the last entry of our own: its echo may still come in after the room was given away
         volatile WDisc _announce;               // set while this client hosts a room
         string _hiddenRoomId;                   // the room this client is in: not shown in its own list
         bool _searching;
@@ -92,7 +96,12 @@ namespace DeCheLan.Net
                 listen = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
                 listen.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 NoConnReset(listen);
-                listen.Bind(new IPEndPoint(IPAddress.Any, _o.DiscoveryPort));
+                for (int i = 0; ; i++)
+                {
+                    int port = _o.DiscoveryPort + i * SpareStep;
+                    try { listen.Bind(new IPEndPoint(IPAddress.Any, port)); if (i > 0) _log.Write("Tìm phòng: nghe ở cổng dự phòng " + port + "."); break; }
+                    catch (SocketException e) { if (i == Ports - 1) throw; _log.Write("Tìm phòng: cổng UDP " + port + " đang bị chương trình khác giữ (" + NetPeer.Describe(e) + ")."); }
+                }
                 if (group != null)
                 {
                     try { listen.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(group, local)); multicast = true; }
@@ -154,6 +163,40 @@ namespace DeCheLan.Net
                        + ", phát tới " + (directed ?? "255.255.255.255") + (multicast ? " và nhóm " + group : "") + " cổng " + _o.DiscoveryPort + ".");
         }
 
+        public void SetNets(List<string> others, bool search)
+        {
+            List<Ear> now = new List<Ear>(), old; bool changed = false;
+            foreach (string ip in others)
+            {
+                IPAddress a; if (now.Count >= 8 || !NetUtil.ParseIp(ip, out a)) continue;
+                Ear e = new Ear { Ip = a.ToString(), Mask = NetAdapters.MaskFor(ip) }; now.Add(e); if (!search) continue;
+                try
+                {
+                    e.S = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp); e.S.EnableBroadcast = true; NoConnReset(e.S); e.S.Bind(new IPEndPoint(a, 0));
+                    e.To = new List<IPEndPoint> { new IPEndPoint(IPAddress.Broadcast, _o.DiscoveryPort) };
+                    string d = NetAdapters.BroadcastOf(e.Ip, e.Mask); if (d != null) e.To.Add(new IPEndPoint(IPAddress.Parse(d), _o.DiscoveryPort));
+                }
+                catch (Exception x) { NetUtil.CloseQuietly(e.S); e.S = null; _log.Write("Tìm phòng: không hỏi được trên mạng " + ip + " (" + NetPeer.Describe(x) + ")."); }
+            }
+            lock (_l)
+            {
+                old = _ears; if (_closed) { old = now; now = new List<Ear>(); }
+                _ears = now; _earsOn = search; _lastQueryMs = 0;
+                foreach (string id in new List<string>(_rooms.Keys)) if (Foreign(_rooms[id].Info.HostIp)) { _rooms.Remove(id); changed = true; }
+            }
+            foreach (Ear e in old) NetUtil.CloseQuietly(e.S);
+            foreach (Ear e in now) if (e.S != null) { Socket s = e.S; NetUtil.StartThread("udp-ear", delegate { ReceiveLoop(s); }); }
+            if (changed) Fire();
+        }
+
+        /// <summary>Only one network was asked for and this address is on another one. Inside the lock.</summary>
+        bool Foreign(string ip)
+        {
+            if (_earsOn || NetAdapters.SameNetwork(_bindIp, _mask, ip)) return false;
+            foreach (Ear e in _ears) if (NetAdapters.SameNetwork(e.Ip, e.Mask, ip)) return true;
+            return false;
+        }
+
         // Windows reports "port unreachable" answers to earlier sends as an error of the next receive; switch that off.
         static void NoConnReset(Socket s)
         {
@@ -162,8 +205,9 @@ namespace DeCheLan.Net
 
         public void Close()
         {
-            Socket a, b;
-            lock (_l) { _closed = true; a = _listen; b = _send; _listen = null; _send = null; }
+            Socket a, b; List<Ear> ears;
+            lock (_l) { _closed = true; a = _listen; b = _send; ears = _ears; _listen = null; _send = null; _ears = new List<Ear>(); }
+            foreach (Ear e in ears) NetUtil.CloseQuietly(e.S);
             NetUtil.CloseQuietly(a);
             NetUtil.CloseQuietly(b);
         }
@@ -182,7 +226,7 @@ namespace DeCheLan.Net
         /// <summary>The entry of the room this client hosts; null when it hosts none.</summary>
         public void SetAnnounce(WDisc a)
         {
-            lock (_l) { _announce = a; _annDirty = true; }
+            lock (_l) { _announce = a; _annDirty = true; if (a != null) _lastOwn = a; }
         }
 
         public void QueryNow() { lock (_l) _lastQueryMs = 0; }
@@ -238,7 +282,7 @@ namespace DeCheLan.Net
         {
             bool changed = false;
             byte[] query = null, announce = null;
-            List<IPEndPoint> queryTo = null, announceTo = null;
+            List<IPEndPoint> queryTo = null, announceTo = null; List<Ear> ears = null;
             Socket s;
             lock (_l)
             {
@@ -263,7 +307,7 @@ namespace DeCheLan.Net
                     q.t = "q"; q.proto = Wire.Proto; q.n = now;
                     query = Wire.Datagram(q);
                     queryTo = new List<IPEndPoint>(_broadcast);
-                    queryTo.AddRange(_probes);
+                    queryTo.AddRange(_probes); if (_hiddenRoomId == null) ears = _ears;         // not while we are in a room
                 }
                 WDisc ann = _announce;
                 if (ann != null && (now - _lastAnnounceMs >= _o.AnnounceMs || (_annDirty && now - _lastAnnounceMs >= 300)))
@@ -276,6 +320,7 @@ namespace DeCheLan.Net
                 }
             }
             if (query != null) foreach (IPEndPoint ep in queryTo) SendTo(s, query, ep);
+            if (ears != null) foreach (Ear e in ears) if (e.S != null) foreach (IPEndPoint ep in e.To) SendTo(e.S, query, ep);
             if (announce != null) foreach (IPEndPoint ep in announceTo) SendTo(s, announce, ep);
             if (changed) Fire();
             People.Tick(now);
@@ -287,9 +332,13 @@ namespace DeCheLan.Net
             if (h != null) h();
         }
 
+        // 47801, 47814, 47827: a client listens on the first one that no other program holds; everything for the search port is sent to all of them
+        const int Ports = 3, SpareStep = 13;
+
         void SendTo(Socket s, byte[] data, IPEndPoint ep)
         {
             if (s == null) return;
+            if (ep.Port == _o.DiscoveryPort) for (int i = 1; i < Ports; i++) SendTo(s, data, new IPEndPoint(ep.Address, ep.Port + i * SpareStep));
             try { s.SendTo(data, ep); }
             catch (ObjectDisposedException) { }
             catch (Exception e) { _log.Noise("Tìm phòng: không gửi được tới " + ep + " (" + NetPeer.Describe(e) + ")."); }
@@ -308,7 +357,7 @@ namespace DeCheLan.Net
                 {
                     if (e.SocketErrorCode == SocketError.MessageSize || e.SocketErrorCode == SocketError.ConnectionReset) continue;
                     bool mine;
-                    lock (_l) mine = !_closed && (s == _listen || s == _send);
+                    lock (_l) mine = !_closed && (s == _listen || s == _send || _ears.Exists(delegate(Ear x) { return x.S == s; }));
                     if (!mine) return;
                     Thread.Sleep(50);
                     continue;
@@ -385,7 +434,8 @@ namespace DeCheLan.Net
             int ping = -1;
             if (m.t == "r" && m.n > 0 && now - m.n >= 0 && now - m.n < 10000) ping = (int)(now - m.n);
 
-            WDisc own = _announce;
+            WDisc own = _announce, was = _lastOwn;
+            if (was != null && was.roomId == info.RoomId && was.term == m.term && was.seat == m.seat) return;       // a new host always has a later term
             if (own != null && own.roomId == info.RoomId)
             {
                 // either the echo of the own broadcast, or a second host of the same room
@@ -400,7 +450,7 @@ namespace DeCheLan.Net
             bool changed = false;
             lock (_l)
             {
-                Entry e;
+                Entry e; if (Foreign(fromIp)) return;
                 if (!_rooms.TryGetValue(info.RoomId, out e))
                 {
                     if (_rooms.Count >= 200) return;

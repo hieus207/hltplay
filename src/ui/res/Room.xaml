@@ -146,8 +146,14 @@
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Style="{DynamicResource H3}" Text="Người chơi" Foreground="{DynamicResource Ink}"/>
+            <TextBlock Style="{DynamicResource H3}" Text="Người chơi" Foreground="{DynamicResource Ink}" VerticalAlignment="Center"/>
             <TextBlock x:Name="SeatCount" Style="{DynamicResource Muted}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+            <Button x:Name="OpenMap" Style="{DynamicResource Btn}" Height="26" FontSize="12" Padding="9,0" Margin="14,0,0,0" ToolTip="Xem ping giữa từng cặp máy trong phòng">
+              <StackPanel Orientation="Horizontal">
+                <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcNet}" Width="13" Height="13" Margin="0,0,7,0"/>
+                <TextBlock x:Name="OpenMapText" Text="Sơ đồ mạng"/>
+              </StackPanel>
+            </Button>
           </StackPanel>
           <StackPanel x:Name="GroupBox" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Style="{DynamicResource Muted}" Text="Bộ dữ liệu" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Mọi người trong phòng phải chơi cùng một bộ dữ liệu quân, nếu không trận sẽ lệch."/>
@@ -295,6 +301,30 @@
       </Border>
     </Grid>
   </Border>
+
+  <!-- the ways between all computers of the room -->
+  <Grid x:Name="MapSheet" Grid.RowSpan="3" Background="{DynamicResource Scrim}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+    <Border Style="{DynamicResource Card}" Margin="20,14" MaxWidth="920" MaxHeight="640" Padding="22,16,22,16" BorderBrush="{DynamicResource Line2}">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top">
+          <Button x:Name="CloseMap" DockPanel.Dock="Right" Style="{DynamicResource Btn}" MinWidth="90" Height="32" Margin="16,0,0,0" VerticalAlignment="Top" Content="Đóng"/>
+          <StackPanel>
+            <TextBlock Style="{DynamicResource H2}" Text="Sơ đồ mạng của phòng"/>
+            <TextBlock x:Name="MapSay" Style="{DynamicResource Small}" Margin="0,3,0,0"/>
+          </StackPanel>
+        </DockPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+          <TextBlock x:Name="MapHint" Style="{DynamicResource Muted}" TextWrapping="Wrap"/>
+          <WrapPanel x:Name="MapLegend" Margin="0,4,0,0"/>
+        </StackPanel>
+        <!-- the pair that was clicked: what is known, and for the room host who carries its traffic -->
+        <Border x:Name="MapPair" DockPanel.Dock="Right" Width="256" Margin="14,12,0,10" Padding="14,12" CornerRadius="8" Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Visibility="Collapsed">
+          <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="MapPairBox"/></ScrollViewer>
+        </Border>
+        <Canvas x:Name="MapBoard" Margin="0,12,0,10" Background="Transparent" ClipToBounds="True"/>
+      </DockPanel>
+    </Border>
+  </Grid>
 
   <!-- who is in the network, one line each with its own button -->
   <Grid x:Name="InviteList" Grid.RowSpan="3" Background="{DynamicResource Scrim}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">

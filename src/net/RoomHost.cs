@@ -564,7 +564,7 @@ namespace DeCheLan
                 foreach (NetPeer p in new List<NetPeer>(_peers.Values)) p.SendCtl(f, true);
                 string ip = to.Ip; int port = PortOf(memberId);
                 ClearHostTables();
-                _disc.SetAnnounce(null);
+                _disc.SetAnnounce(null); _disc.SendGone(_state.RoomId);          // others drop our address at once, the new host tells them his own
                 StartRecovery(ip, port, true, null, null, 0);
             }
         }

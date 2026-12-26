@@ -68,6 +68,12 @@ namespace DeCheLan
             FrameworkElement list = F<FrameworkElement>("InviteList");
             list.PreviewKeyDown += delegate(object o, KeyEventArgs e) { if (e.Key == Key.Escape) { OpenInvite(false); e.Handled = true; } };
             list.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { if (e.OriginalSource == list) OpenInvite(false); };      // beside the card
+            _map = new NetMap(F<Canvas>("MapBoard"), F<TextBlock>("MapSay"), F<TextBlock>("MapHint"), F<Border>("MapPair"), F<StackPanel>("MapPairBox"),
+                delegate(string a, string b, string over) { IAppLinks app = _app as IAppLinks; if (app != null) _view.Do("SetDetour " + (over ?? "-"), delegate { app.SetDetour(a, b, over); }); }); NetMap.Legend(F<Panel>("MapLegend"));
+            F<Button>("OpenMap").Click += delegate { OpenMap(true); }; F<Button>("CloseMap").Click += delegate { OpenMap(false); };
+            FrameworkElement sheet = F<FrameworkElement>("MapSheet");
+            sheet.PreviewKeyDown += delegate(object o, KeyEventArgs e) { if (e.Key == Key.Escape) { OpenMap(false); e.Handled = true; } };
+            sheet.MouseLeftButtonDown += delegate(object o, MouseButtonEventArgs e) { if (e.OriginalSource == sheet) OpenMap(false); };
             F<Button>("CopyInviteCode").Click += delegate { _view.CopyText(_inviteCode.Text, F<Path>("CopyInviteCodeIcon")); };
             F<Button>("CopyInviteIp").Click += delegate { _view.CopyText(_inviteIp.Text, F<Path>("CopyInviteIpIcon")); };
             _modeCard = F<Border>("ModeCard"); _newInfo = F<FrameworkElement>("NewInfo"); _loadInfo = F<FrameworkElement>("LoadInfo");
@@ -188,7 +194,7 @@ namespace DeCheLan
 
                 if (entering || _roomId != r.RoomId)
                 {
-                    _roomId = r.RoomId;
+                    _roomId = r.RoomId; OpenMap(false);
                     _chat.Children.Clear(); _chatKeys.Clear();
                     if (entering) _chatBox.Text = "";
                 }
@@ -223,6 +229,8 @@ namespace DeCheLan
                 foreach (Member m in r.Members) if (m.Status != null && m.Status.DropAtMs > dropAt) dropAt = m.Status.DropAtMs;
                 if (r.Phase == RoomPhase.Interrupted) UpdateInterrupted(s, r, dropAt, load, save);
 
+                if (F<FrameworkElement>("MapSheet").Visibility == Visibility.Visible) _map.Update(s);
+                bool choose = s.DetourAsk != null && s.DetourAsk.Pick; F<Button>("OpenMap").Style = Ui.S(choose ? "BtnPrimary" : "Btn"); Ui.SetText(F<TextBlock>("OpenMapText"), choose ? "Sơ đồ mạng: cần bạn chọn" : "Sơ đồ mạng");
                 UpdateInvite(s, r);
                 UpdateProblems(s, r, load && !resumeLook, save);
 
@@ -287,6 +295,15 @@ namespace DeCheLan
         }
 
         static int InviteRank(Person p) { return p.State != PersonState.Free ? 2 : p.Invite == null || p.Invite == "lost" ? 0 : 1; }
+        readonly NetMap _map; public bool MapIsOpen { get { return F<FrameworkElement>("MapSheet").Visibility == Visibility.Visible; } }
+        void OpenMap(bool open)
+        {
+            FrameworkElement l = F<FrameworkElement>("MapSheet"); if (open == (l.Visibility == Visibility.Visible)) return;
+            Ui.Show(l, open); if (!open) _map.Forget(); else if (_s != null && _s.Room != null) _map.Update(_s);
+            Ui.Log("sơ đồ mạng: " + (open ? "mở" : "đóng"));
+            if (_view.Live) F<Button>(open ? "CloseMap" : "OpenMap").Focus();
+        }
+
         string _peopleSig;
         void OpenInvite(bool open)
         {

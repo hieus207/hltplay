@@ -25,7 +25,7 @@ namespace DeCheLan
             "room-new-host", "room-new-guest", "room-load-host", "room-load-guest", "room-problems",
             "room-preparing", "room-lobby", "room-playing", "room-paused-load",
             "room-interrupted-host", "room-interrupted-guest", "room-leave-question",
-            "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite",
+            "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-4", "net-map-2", "net-map-1",
             "stats-8", "stats-hover", "stats-2", "history", "history-empty"
         };
 
@@ -47,7 +47,7 @@ namespace DeCheLan
         {
             AppState o = _s, n = new AppState();
             n.Page = o.Page; n.Settings = o.Settings; n.Setup = o.Setup; n.SetupBusy = o.SetupBusy; n.GameFolders = o.GameFolders;
-            n.Adapters = o.Adapters; n.AdapterId = o.AdapterId; n.MyIp = o.MyIp; n.Vlan = o.Vlan; n.Update = o.Update; n.Rooms = o.Rooms; n.RoomsBusy = o.RoomsBusy;
+            n.Adapters = o.Adapters; n.AdapterId = o.AdapterId; n.AllNets = o.AllNets; n.MyIp = o.MyIp; n.Vlan = o.Vlan; n.Update = o.Update; n.Rooms = o.Rooms; n.RoomsBusy = o.RoomsBusy;
             n.Busy = o.Busy; n.Resume = o.Resume; n.Saves = o.Saves; n.Room = o.Room; n.MyId = o.MyId; n.IsHost = o.IsHost; n.Game = o.Game;
             n.CanStart = o.CanStart; n.StartHint = o.StartHint; n.RoomAddress = o.RoomAddress; n.CanResume = o.CanResume; n.ResumeSave = o.ResumeSave; n.Stats = o.Stats; n.StatsShow = o.StatsShow; n.Site = o.Site;
             edit(n);
@@ -188,10 +188,10 @@ namespace DeCheLan
             return s;
         }
 
-        static RoomInfo Room(string name, string host, int players, RoomPhase phase, MatchMode mode, int ping, GameKind kind, string group)
+        static RoomInfo Room(string name, string host, int players, RoomPhase phase, MatchMode mode, int ping, GameKind kind, string group, string ip = "29.44.10.7")
         {
             RoomInfo r = new RoomInfo();
-            r.RoomId = name; r.Name = name; r.HostName = host; r.HostIp = "29.44.10.7"; r.Port = 47800; r.Players = players; r.MaxPlayers = 8;
+            r.RoomId = name; r.Name = name; r.HostName = host; r.HostIp = ip; r.Port = 47800; r.Players = players; r.MaxPlayers = 8;
             r.Phase = phase; r.Mode = mode; r.PingMs = ping; r.HostKind = kind; r.DataGroup = group;
             return r;
         }
@@ -310,11 +310,12 @@ namespace DeCheLan
                     _s.People = Others(); _s.InviteAsk = new RoomInvite { Key = "k", FromId = "p1", FromName = "Tùng", RoomName = "Phòng của Tùng", Players = 3 }; break;
                 case "home-rooms":
                 case "nhom-ready":
-                    Crowded = name == "home-rooms"; Scaled = name == "home-rooms"; _s.People = Others();
+                    _s.AllNets = true; Crowded = name == "home-rooms"; Scaled = name == "home-rooms"; _s.People = Others();
                     _s.Rooms = new List<RoomInfo>
                     {
                         Room("Phòng của Tùng", "Tùng", 3, RoomPhase.Waiting, MatchMode.New, 23, GameKind.HD, "n"),
                         Room("Đánh tiếp trận hôm qua nhé anh em ơi vào nhanh", "Hải Phòng Kỵ Binh 1998", 6, RoomPhase.Waiting, MatchMode.Load, 96, GameKind.R2R, "n"),
+                        Room("Phòng nhà", "Bình", 2, RoomPhase.Waiting, MatchMode.New, 2, GameKind.HD, "n", "192.168.1.31"),
                         Room("4vs4 Choson", "Quân", 8, RoomPhase.Playing, MatchMode.New, 41, GameKind.HD, "r"),
                         Room("Phòng của Bảo", "Bảo", 4, RoomPhase.Interrupted, MatchMode.Load, 212, GameKind.HD, "a")
                     };
@@ -378,6 +379,21 @@ namespace DeCheLan
                     if (name == "link-ask") r.Via = a + ">" + LinkRules.Short(_s.MyId) + ">" + b + ":q";
                     if (name == "link-pick") r.Via = a + ">" + LinkRules.Short(r.Members[mid == 2 ? 0 : 2].Id) + ">" + b + ":n";
                     _s.DetourAsk = LinkRules.AskFor(r, _s.MyId); _s.LinkWarn = LinkRules.Warning(r);
+                    break;
+                case "net-map-8": case "net-map-one": case "net-map-pick": case "net-map-via": case "net-map-4": case "net-map-2": case "net-map-1":
+                    int many = name == "net-map-4" ? 5 : name == "net-map-2" ? 2 : name == "net-map-1" ? 1 : 8;
+                    r = NewRoom(many); InRoom(r, true); ClickText = "OpenMap"; Crowded = many == 8;
+                    foreach (Member m in r.Members) m.Id += "-member";
+                    r.HostId += "-member"; _s.MyId += "-member";
+                    Ways(r, 1, 3, 262); NetMap.PicturePair = null; NetMap.PictureFocus = name == "net-map-one" ? 3 : -1;
+                    if (many == 5) { r.Members[4].Online = false; LinkReport q = LinkReport.Read(r.Members[1].Status.Links); q.Lines[LinkRules.Short(r.Members[2].Id)].Loss = 8; q.Lines[LinkRules.Short(r.Members[0].Id)].Way = 'v'; r.Members[1].Status.Links = q.Write(); }
+                    if (name == "net-map-pick" || name == "net-map-via")
+                    {
+                        string u = LinkRules.Short(r.Members[1].Id), v = LinkRules.Short(r.Members[3].Id), z = LinkRules.Short(r.Members[2].Id); if (string.CompareOrdinal(u, v) > 0) { string t = u; u = v; v = t; }
+                        r.Via = u + ">" + z + ">" + v + (name == "net-map-pick" ? ":n" : ":y"); _s.DetourAsk = LinkRules.AskFor(r, _s.MyId); _s.LinkWarn = LinkRules.Warning(r);
+                        if (name == "net-map-via") { NetMap.PicturePair = new[] { r.Members[1].Id, r.Members[3].Id }; foreach (int e in new[] { 1, 3 }) { LinkReport q = LinkReport.Read(r.Members[e].Status.Links); LinkReport.LinkLine g = q.Lines[LinkRules.Short(r.Members[4 - e].Id)]; g.Ms = 61; g.Way = 'v'; r.Members[e].Status.Links = q.Write(); } }
+                    }
+                    if (many == 2) Ways(r, 0, 1, 31);
                     break;
                 case "history":
                 case "history-empty":
@@ -472,7 +488,7 @@ namespace DeCheLan
         public void SetNickname(string name) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = name; st.GameDir = s.Settings.GameDir; s.Settings = st; }); }
         public void SetGameDir(string dir) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = dir; s.Settings = st; s.Setup = Report(true, s.Vlan != null && s.Vlan.Phase == VlanPhase.Ready); }); }
         public void SetSaveDir(string dir) { Set(delegate(AppState s) { s.SaveDir = dir; }); }
-        public void SetAdapter(string adapterId) { Set(delegate(AppState s) { s.AdapterId = adapterId; foreach (AdapterInfo a in s.Adapters) if (a.Id == adapterId) s.MyIp = a.Ip; }); }
+        public void SetAdapter(string adapterId) { Set(delegate(AppState s) { s.AllNets = adapterId == "*"; if (!s.AllNets) s.AdapterId = adapterId; foreach (AdapterInfo a in s.Adapters) if (a.Id == adapterId) s.MyIp = a.Ip; }); }
         public void SetCloseQuits(bool quits) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = s.Settings.GameDir; st.CloseQuits = quits; s.Settings = st; }); }
         public void TrayTold() { }
         public void SetLanguage(string code) { Set(delegate(AppState s) { s.Settings.Language = code; }); }
@@ -559,6 +575,10 @@ namespace DeCheLan
         public void AnswerInvite(string key, bool yes) { Set(delegate(AppState s) { s.InviteAsk = null; }); }
         public void InstallPath() { Set(delegate(AppState s) { s.PathMissing = false; }); }
         public void AnswerDetour(string key, bool yes) { Set(delegate(AppState s) { s.DetourAsk = null; }); }
+        public void SetDetour(string a, string b, string over)
+        {
+            Set(delegate(AppState s) { s.DetourAsk = null; s.Room.Via = new DetourPlanner().Set(s.Room, a, b, over); });
+        }
         public void PickDetour(string key, string member) { Set(delegate(AppState s) { s.DetourAsk = null; }); }
 
         public void InstallVlan()

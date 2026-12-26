@@ -14,6 +14,12 @@ namespace DeCheLan.GameCtl
     /// <summary>The driver cannot go on; Message is a Vietnamese sentence for the player.</summary>
     public sealed class GameFailException : Exception { public GameFailException(string text) : base(text) { } }
 
+    [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); }
+
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")]
+    class TaskbarList { }
+
     public static class GameNative
     {
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

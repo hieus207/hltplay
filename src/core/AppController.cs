@@ -44,8 +44,8 @@ namespace DeCheLan
         bool _setupBusy, _checkAgain;
         List<string> _folders;
         List<AdapterInfo> _adapters = new List<AdapterInfo>();
-        string _adapterId, _myIp, _startedIp;
-        bool _adapterByHand, _vlanChosen, _vlanTell;          // _vlanTell: the player changed the group and waits for the end of it
+        string _adapterId, _myIp, _startedIp, _netsSig;
+        bool _vlanChosen, _vlanTell;          // _vlanTell: the player changed the group and waits for the end of it
         VlanState _vlan;
         string _groupCode;
         DateTime _vlanConnectAt = DateTime.MinValue;
@@ -226,7 +226,7 @@ namespace DeCheLan
             s.SetupBusy = _setupBusy;
             if (_folders != null) s.GameFolders = new List<string>(_folders);
             s.Adapters = CoreUtil.Copy(_adapters);
-            s.AdapterId = _adapterId;
+            s.AdapterId = _adapterId; s.AllNets = AllNets;
             s.MyIp = _myIp;
             s.Vlan = _vlan;
             s.Update = _update;
@@ -360,6 +360,7 @@ namespace DeCheLan
                 _log.Write("room: no answer after " + MatchRules.JoinRoomLimitMs + " ms: " + _busy);
                 _busy = null;
                 try { _rooms.LeaveRoom(); } catch { }
+                OnAdapters();                           // back from the network of that room
                 Tell("Không vào được phòng sau " + (MatchRules.JoinRoomLimitMs / 1000) + " giây. Kiểm tra hai máy có chung mạng LAN (ảo) không, rồi thử lại.", CheckLevel.Bad);
             }
             TidyStep(now);
@@ -568,8 +569,9 @@ namespace DeCheLan
             Post(delegate
             {
                 if (_room != null || _busy != null) { Tell("Đang ở trong phòng nên chưa đổi mạng được. Rời phòng rồi chọn lại.", CheckLevel.Warn); return; }
-                _adapterByHand = true;
-                _set.AdapterId = adapterId; SaveSettings();
+                _set.NetOnly = adapterId != "*"; _set.AdapterId = _set.NetOnly ? adapterId : null; SaveSettings();
+                _log.Write("net: the player chose " + (_set.NetOnly ? adapterId : "every network"));
+                _roomsBusyUntil = _clock.UtcNow.AddMilliseconds(1500);
                 ApplyAdapter();
             });
         }
@@ -596,7 +598,7 @@ namespace DeCheLan
         {
             if ((_room != null && !AloneInRoom) || _busy != null) return;
             AdapterInfo pick = null;
-            if (_adapterByHand) pick = AdapterById(_set.AdapterId);
+            if (_set.NetOnly) pick = AdapterById(_set.AdapterId);
             if (pick == null && _vlan != null && _vlan.Phase == VlanPhase.Ready && _vlan.Ip != null)
             {
                 for (int i = 0; i < _adapters.Count; i++) if (_adapters[i].Ip == _vlan.Ip) pick = _adapters[i];
@@ -606,6 +608,21 @@ namespace DeCheLan
             if (pick == null)
                 for (int i = 0; i < _adapters.Count; i++) if (_adapters[i].Recommended) { pick = _adapters[i]; break; }
             if (pick == null && _adapters.Count > 0) pick = _adapters[0];
+            UseAdapter(pick);
+        }
+
+        /// <summary>One network was chosen and is there; otherwise the rooms of all of them are shown.</summary>
+        bool AllNets { get { return !_set.NetOnly || AdapterById(_set.AdapterId) == null; } }
+
+        /// <summary>A room is played on one network. The one of the room we go to becomes ours, until we are out of it again.</summary>
+        void UseNetworkOf(string ip)
+        {
+            AdapterInfo now = AdapterById(_adapterId), a = NetSummaryOf.Of(_adapters, ip, now); if (a == null || a == now) return;
+            _log.Write("net: the room is on " + a.Name + " " + a.Ip); UseAdapter(a);
+        }
+
+        void UseAdapter(AdapterInfo pick)
+        {
             _adapterId = pick == null ? null : pick.Id;
             _myIp = pick == null ? null : pick.Ip;
             if (_myIp != null && _myIp != _startedIp && _myId != null)
@@ -615,6 +632,11 @@ namespace DeCheLan
                 try { _rooms.Start(_myId, _myIp); }
                 catch (Exception e) { _log.Write("net: start " + e.Message); _startedIp = null; Tell("Không dùng được mạng " + pick.Name + " (" + e.Message + "). Hãy chọn mạng khác.", CheckLevel.Bad); }
             }
+            IRoomNets nets = _rooms as IRoomNets; if (nets == null || _myIp == null) return;
+            List<string> others = new List<string>(); foreach (AdapterInfo a in _adapters) if (a != pick && !string.IsNullOrEmpty(a.Ip) && a.Ip != _myIp) others.Add(a.Ip);
+            string sig = _myIp + "|" + AllNets + "|" + string.Join(",", others.ToArray()); if (sig == _netsSig) return;
+            _netsSig = sig; _log.Write("net: rooms of " + (AllNets ? "every network, also " : "this network only, not ") + (others.Count == 0 ? "-" : string.Join(" ", others.ToArray())));
+            try { nets.SetNets(others, AllNets); } catch (Exception e) { _log.Write("net: nets " + e.Message); }
         }
 
         void OnVlan()
@@ -624,7 +646,10 @@ namespace DeCheLan
             if (old == null || old.Phase != _vlan.Phase || old.Ip != _vlan.Ip)
                 _log.Write("vlan: " + _vlan.Phase + " ip=" + _vlan.Ip + (_vlan.Error == null ? "" : " error=" + _vlan.Error));
             bool changed = old == null || old.Phase != _vlan.Phase || old.Ip != _vlan.Ip;
-            if (_vlanTell && _vlan.Phase == VlanPhase.Ready && _vlan.GroupCode == _groupCode) { _vlanTell = false; Tell("Đã vào nhóm " + _groupCode + ".", CheckLevel.Ok); }
+            if (_vlanTell && _vlan.Phase == VlanPhase.Ready && _vlan.GroupCode == _groupCode)
+            {
+                if (_set.NetOnly) { _set.NetOnly = false; _set.AdapterId = null; SaveSettings(); changed = true; }      // a group was joined just now: its rooms have to show up
+                _vlanTell = false; Tell("Đã vào nhóm " + _groupCode + ".", CheckLevel.Ok); }
             else if (_vlanTell && _vlan.Phase == VlanPhase.Failed) { _vlanTell = false; Tell("Chưa vào được nhóm. " + _vlan.Error, CheckLevel.Bad); }
             if (_room != null || _busy != null)                         // a room is never disturbed, but one made while the group was connecting moves over as long as nobody is in it
             {
@@ -820,7 +845,7 @@ namespace DeCheLan
                 if (room == null || !CanEnterRoom()) return;
                 _busy = "Đang vào phòng " + room.Name + "…"; _busySince = _clock.UtcNow; _joinPort = room.Port;
                 _log.Write("room: join " + room.Name + " at " + room.HostIp + ":" + room.Port);
-                _rooms.JoinRoom(room.HostIp, room.Port, Me());
+                UseNetworkOf(room.HostIp); _rooms.JoinRoom(room.HostIp, room.Port, Me());
             });
         }
 
@@ -838,7 +863,7 @@ namespace DeCheLan
                 if (!CanEnterRoom()) return;
                 _busy = "Đang vào phòng ở " + text + "…"; _busySince = _clock.UtcNow; _joinPort = port;
                 _log.Write("room: join by address " + text + ":" + port);
-                _rooms.JoinRoom(text, port, Me());
+                UseNetworkOf(text); _rooms.JoinRoom(text, port, Me());
             });
         }
 

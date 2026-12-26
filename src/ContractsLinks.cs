@@ -35,5 +35,6 @@ namespace DeCheLan
         void InstallPath();                             // asks for admin rights, once per PC
         void AnswerDetour(string key, bool yes);        // AppState.DetourAsk, the one in the middle
         void PickDetour(string key, string memberOrNull);   // AppState.DetourAsk.Pick, the room host; null = ZeroTier
+        void SetDetour(string a, string b, string memberOrNull);    // the room host, any pair, from the network map: who is asked for it; null = leave the pair as it is. Short ids
     }
 }

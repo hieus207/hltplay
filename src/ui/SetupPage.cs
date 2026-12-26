@@ -336,30 +336,12 @@ namespace DeCheLan
         void UpdateAdapters(AppState s)
         {
             List<AdapterInfo> list = s.Adapters ?? new List<AdapterInfo>();
-            string sig = s.AdapterId + "#";
-            foreach (AdapterInfo a in list) sig += a.Id + "," + a.Kind + "," + a.Ip + "," + a.Name + "," + a.Recommended + ";";
-            if (sig != _adapterSig && !_adapter.IsDropDownOpen)
-            {
-                _adapterSig = sig;
-                _adapter.Items.Clear();
-                ComboBoxItem sel = null;
-                foreach (AdapterInfo a in list)
-                {
-                    ComboBoxItem it = new ComboBoxItem();
-                    it.Uid = a.Id ?? "";
-                    string label = a.Kind;
-                    if (!string.IsNullOrEmpty(a.Name) && a.Name != a.Kind) label += " (" + a.Name + ")";
-                    it.Content = Lang.T(label) + "  ·  " + a.Ip;
-                    if (a.Recommended) it.Tag = Lang.T("nên dùng");
-                    _adapter.Items.Add(it);
-                    if (a.Id == s.AdapterId) sel = it;
-                }
-                _adapter.SelectedItem = sel;
-            }
+            NetSummary.Fill(_adapter, s, ref _adapterSig, true);
             _adapter.IsEnabled = list.Count > 0 && s.Room == null;
             NetSummary n = NetSummary.From(s);
             string hint = n.Hint;
             if (n.Level == CheckLevel.Ok && n.Adapter != null && n.Adapter.IsVirtualLan) hint = "Bạn bè cùng mạng " + n.Adapter.Kind + " sẽ thấy phòng của nhau.";
+            if (s.AllNets && list.Count > 1 && n.Adapter != null) hint = "Tìm phòng trên mọi mạng của máy. Phòng bạn tạo thì mở trên: " + NetSummary.Kind(s, n.Adapter) + ".";
             if (s.Room != null) hint = "Đang ở trong phòng nên mạng giữ nguyên. Muốn đổi thì rời phòng trước.";
             if (list.Count == 0) hint = "Không thấy kết nối mạng nào. Cắm dây mạng hoặc bật Wi-Fi, rồi bấm «Kiểm tra lại».";
             SetLine(_adapterIcon, _adapterHint, n.Level, hint);

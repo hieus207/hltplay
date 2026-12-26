@@ -73,7 +73,7 @@ namespace DeCheLan
             }
             else _detours = null;
             DetourAsk q = may ? LinkRules.AskFor(_room, _myId) : null; if (q != null && q.Key == _answered) q = null;
-            if (_answered != null && !Detour.Read(_room.Via).Exists(delegate(Detour d) { return d.Key == _answered && (d.Open || d.State == Detour.Asked); })) _answered = null;
+            if (_answered != null && !Detour.Read(_room.Via).Exists(delegate(Detour d) { return d.Key == _answered && d.State == Detour.Asked; })) _answered = null;       // refused: the host may ask him once more
             string sig = q == null ? null : q.Key + q.Text + q.Stay + q.Choices.Count + (q.Choices.Count > 0 ? q.Choices[0].Id + q.Choices[0].Ms : "");
             if (sig != _askSig) { _askSig = sig; _ask = q; _dirty = true; if (q != null) _log.Write("links: question " + q.Key + " " + q.Title); }
             string warn = LinkRules.Warning(_room);
@@ -112,7 +112,7 @@ namespace DeCheLan
         void SendAnswer(string key, bool yes)
         {
             if (_room == null) return;
-            if (_isHost) OnDetour(_myId, key + (yes ? "|1" : "|0")); else _rooms.Send(_room.HostId, "detour", key + (yes ? "|1" : "|0"));
+            if (_isHost) { _answered = null; OnDetour(_myId, key + (yes ? "|1" : "|0")); } else _rooms.Send(_room.HostId, "detour", key + (yes ? "|1" : "|0"));
         }
 
         void OnDetour(string from, string body)
@@ -129,8 +129,20 @@ namespace DeCheLan
             Post(delegate
             {
                 if (_room == null || !_isHost || _detours == null) return;
-                _log.Write("links: the host picks " + (member ?? "ZeroTier") + " for " + key); _answered = key; _ask = null; _askSig = null; _dirty = true;
+                _log.Write("links: the host picks " + (member ?? "ZeroTier") + " for " + key); _ask = null; _askSig = null; _dirty = true;
                 PutVia(_detours.Pick(_room, key, member)); _linkAt = DateTime.MinValue;
+            });
+        }
+
+        public void SetDetour(string a, string b, string member)
+        {
+            Post(delegate
+            {
+                if (_room == null || !_isHost || _detours == null) return;
+                _log.Write("links: the host sets " + (member ?? "ZeroTier") + " for " + a + " and " + b); _ask = null; _askSig = null; _dirty = true;
+                string via = _detours.Set(_room, a, b, member); PutVia(via); _linkAt = DateTime.MinValue;
+                Detour d = Detour.Read(via).Find(delegate(Detour x) { return (x.A == a && x.B == b) || (x.A == b && x.B == a); });       // _room still has the old one
+                if (d != null && d.State == Detour.Agreed && d.C == LinkRules.Short(_myId) && _path != null && !_path.Installed) InstallPath(d.Key);      // a No to Windows takes it back
             });
         }
 

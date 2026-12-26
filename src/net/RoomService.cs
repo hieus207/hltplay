@@ -12,7 +12,7 @@ using DeCheLan.Net;
 
 namespace DeCheLan
 {
-    public sealed partial class RoomService : IRoomService, IPeopleNet
+    public sealed partial class RoomService : IRoomService, IPeopleNet, IRoomNets
     {
         enum Mode { Idle, Joining, Host, Member, Recovering }
 
@@ -296,6 +296,8 @@ namespace DeCheLan
         // ------------------------------------------------------------------ room list
         public List<RoomInfo> Rooms { get { return _disc.Snapshot(); } }
 
+        public void SetNets(List<string> others, bool search) { _disc.SetNets(others, search); }
+
         public void RefreshRooms() { _disc.QueryNow(); }
 
         // ------------------------------------------------------------------ state
@@ -414,7 +416,7 @@ namespace DeCheLan
                 b.code = next != null ? "hostleft" : "closed"; b.next = next;
                 byte[] f = Wire.Json(Wire.Bye, b);
                 foreach (NetPeer p in new List<NetPeer>(_peers.Values)) p.SendCtl(f, true);
-                if (next == null) _disc.SendGone(_state.RoomId);
+                _disc.SetAnnounce(null); _disc.SendGone(_state.RoomId);          // also when somebody takes the room over: he tells his own address
                 _log.Write(next != null ? "Rời phòng, giao phòng cho " + next + "." : "Rời phòng, phòng đóng vì không còn ai.");
             }
             else if (_mode == Mode.Member && _link != null)

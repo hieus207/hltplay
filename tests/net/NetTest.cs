@@ -199,6 +199,71 @@ static class NetTest
             Check(a.S.IsHost && a.Closed.Count == 0 && b.Closed.Count == 0 && c.Closed.Count == 0, "key về lại A, không ai bị đẩy khỏi phòng");
             a.S.HostUpdate(delegate(RoomState s) { foreach (Member m in s.Members) m.Seat = m.Id == a.Id ? 1 : m.Id == b.Id ? 2 : 3; });
 
+            // rooms of another network of this PC: X plays on the first one, Y has a room on the second one
+            List<AdapterInfo> real = new NetAdapters().List();
+            if (real.Count < 2) Console.WriteLine("SKIP  hai mạng: máy này chỉ có " + real.Count + " mạng");
+            else
+            {
+                RoomOptions ox = new RoomOptions { Name = "nx", RoomPort = 0, DiscoveryPort = 47931, QueryMs = 300, AnnounceMs = 60000 }, oy = new RoomOptions { Name = "ny", RoomPort = 0, DiscoveryPort = 47931, QueryMs = 300, AnnounceMs = 60000 };
+                using (RoomService x = new RoomService(log, ox)) using (RoomService y = new RoomService(log, oy))
+                {
+                    y.Start("testny0000000000000000", real[1].Ip); y.CreateRoom("Phòng bên kia", "n", Me("Yên")); Wait(2000, delegate { return y.Room != null; }); Thread.Sleep(500);      // its announcement goes out before X listens
+                    List<string> other = new List<string>(); foreach (AdapterInfo a1 in real) if (a1.Ip != real[0].Ip) other.Add(a1.Ip);
+                    x.Start("testnx0000000000000000", real[0].Ip); Thread.Sleep(1500); int before = x.Rooms.Count;
+                    x.SetNets(other, true);
+                    Check(Wait(3000, delegate { return x.Rooms.Exists(delegate(RoomInfo r) { return r.Name == "Phòng bên kia" && r.HostIp == real[1].Ip; }); }), "đứng ở " + real[0].Ip + " thấy phòng bên " + real[1].Ip + " (trước khi mở tất cả mạng: " + before + ")");
+                    x.SetNets(other, false); Check(Wait(1000, delegate { return x.Rooms.Count == 0; }), "chỉ chọn một mạng: phòng mạng kia biến mất");
+                    Thread.Sleep(1500); Check(x.Rooms.Count == 0, "và không hiện lại");
+                    x.SetNets(other, true); Check(Wait(3000, delegate { return x.Rooms.Count == 1; }), "mở lại tất cả mạng thì thấy");
+                }
+            }
+
+            // other programs hold the search ports: on the PC of the room only 1 and all 3 of them, on both PCs 1 and 2 of them
+            {
+                string me = real.Count > 0 ? real[0].Ip : "127.0.0.1";
+                for (int round = 0; round < 4; round++)
+                {
+                    int port = 47951 + round, held = new[] { 1, 3, 1, 2 }[round]; bool both = round > 1; List<System.Net.Sockets.Socket> busys = new List<System.Net.Sockets.Socket>();
+                    for (int k = 0; k < held; k++)
+                    {
+                    System.Net.Sockets.Socket busy = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+                    busy.ExclusiveAddressUse = true; busy.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port + 13 * k)); busys.Add(busy);
+                    }
+                    using (RoomService y = new RoomService(log, new RoomOptions { Name = "by" + round, RoomPort = 0, DiscoveryPort = port, QueryMs = 300, AnnounceMs = 300 }))
+                    using (RoomService x = new RoomService(log, new RoomOptions { Name = "bx" + round, RoomPort = 0, DiscoveryPort = port, QueryMs = 300, AnnounceMs = 300 }))
+                    {
+                        y.Start("testby0000000000000000", me); y.CreateRoom("Cổng bận", "n", Me("Yên")); Wait(2000, delegate { return y.Room != null; });
+                        if (!both) foreach (System.Net.Sockets.Socket k in busys) k.Close();
+                        x.Start("testbx0000000000000000", me);
+                        bool seen = Wait(4000, delegate { return x.Rooms.Exists(delegate(RoomInfo r) { return r.Name == "Cổng bận"; }); });
+                        Check(seen, "BUSY " + held + "/3 cổng bị chiếm ở " + (both ? "cả hai máy" : "máy chủ phòng") + ": vẫn thấy phòng");
+                    }
+                    foreach (System.Net.Sockets.Socket k in busys) k.Close();
+                }
+            }
+
+            // the host gives the key away, leaves and looks for the room again, many times over: an echo of the old entry must not get in between. Z only looks at the list.
+            int good = 0, seenZ = 0, back = 0; const int Rounds = 12; string wrong = "";
+            for (int round = 0; round < Rounds; round++)
+            {
+                Client x = New("x", 11, log), y = New("y", 12, log), z = New("z", 15, log);
+                try
+                {
+                    x.S.AddProbeAddress("127.0.0.1:47912"); z.S.AddProbeAddress("127.0.0.1:47911"); z.S.AddProbeAddress("127.0.0.1:47912");
+                    x.S.CreateRoom("Phòng nhường", "n", Me("Xuân")); Wait(2000, delegate { return x.S.Room != null; });
+                    y.S.JoinRoom("127.0.0.1", x.S.Port, Me("Yến")); Wait(3000, delegate { return x.S.Room.Members.Count == 2 && z.S.Rooms.Count == 1; });
+                    Thread.Sleep(round * 25);                       // another moment between two announcements every time
+                    if (round % 3 != 2) { x.S.GiveHost(y.Id); Wait(5000, delegate { return y.S.IsHost && !x.S.IsHost; }); }
+                    x.S.LeaveRoom(); x.S.RefreshRooms();
+                    Func<Client, bool> right = delegate(Client who) { List<RoomInfo> l = who.S.Rooms; return l.Count == 1 && l[0].HostName == "Yến" && l[0].Port == y.S.Port; };
+                    if (Wait(1500, delegate { return right(x); })) good++; else wrong += " x" + round + ":" + x.S.Rooms.Count + (x.S.Rooms.Count > 0 ? x.S.Rooms[0].HostName : "");
+                    if (Wait(1500, delegate { return right(z); })) seenZ++; else wrong += " z" + round + ":" + z.S.Rooms.Count + (z.S.Rooms.Count > 0 ? z.S.Rooms[0].HostName : "");
+                    if (x.S.Rooms.Count == 1) { x.S.JoinRoom(x.S.Rooms[0].HostIp, x.S.Rooms[0].Port, Me("Xuân")); if (Wait(2000, delegate { return x.S.Room != null && y.S.Room.Members.Count == 2; })) back++; }
+                }
+                finally { x.S.Dispose(); y.S.Dispose(); z.S.Dispose(); }
+            }
+            Check(good == Rounds && seenZ == Rounds && back == Rounds, "HANDOVER nhường key rồi ra: tìm lại thấy đúng " + good + "/" + Rounds + ", người ngoài thấy đúng " + seenZ + "/" + Rounds + ", vào lại được " + back + "/" + Rounds + wrong);
+
             // host killed without goodbye -> B (lowest seat) takes over
             a.S.HostUpdate(delegate(RoomState s) { s.Phase = RoomPhase.Playing; });
             Wait(2000, delegate { return Same(a, b, c); });

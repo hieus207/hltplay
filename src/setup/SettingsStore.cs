@@ -99,7 +99,7 @@ namespace DeCheLan
             d["nickname"] = s.Nickname;
             d["gameDir"] = s.GameDir;
             d["saveDir"] = s.SaveDir;
-            d["adapterId"] = s.AdapterId;
+            d["adapterId"] = s.AdapterId; d["netOnly"] = s.NetOnly ? 1 : 0;
             d["screen"] = s.Display == DisplayMode.Borderless ? "borderless" : s.Display == DisplayMode.Window ? "window" : "full";      // "display" of versions before 0.2.1 had no full screen
             d["lastRoomIp"] = s.LastRoomIp;
             d["lastRoomPort"] = s.LastRoomPort;
@@ -127,7 +127,7 @@ namespace DeCheLan
             s.GameDir = SetupJson.Str(d, "gameDir");
             s.SaveDir = SetupJson.Str(d, "saveDir");
             if (s.SaveDir != null && s.SaveDir.Length == 0) s.SaveDir = null;
-            s.AdapterId = SetupJson.Str(d, "adapterId");
+            s.AdapterId = SetupJson.Str(d, "adapterId"); s.NetOnly = SetupJson.Int(d, "netOnly", 0) == 1;
             string screen = SetupJson.Str(d, "screen");
             s.Display = screen == "borderless" ? DisplayMode.Borderless : screen == "window" ? DisplayMode.Window : DisplayMode.Full;
             s.LastRoomIp = SetupJson.Str(d, "lastRoomIp");

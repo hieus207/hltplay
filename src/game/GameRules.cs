@@ -61,7 +61,7 @@ namespace DeCheLan.GameCtl
         public const int MenuSettleMs = 400;             // a screen that has just appeared still loses keys
         public const int KeyGapMs = 80, KeyHoldMs = 40, ParkLimitMs = 15 * 60000, LoadingLimitMs = 120000;
         public const int LocateDialogMs = 10000, SessionListWaitMs = 3500, JoinLobbyMs = 12000, JoinTries = 2;
-        public const int StartCheckMs = 4000, StraightMs = 20000, LobbyMoves = 24, LobbyMisses = 12, LobbyTries = 3, StartTries = 6;
+        public const int StartCheckMs = 4000, StraightMs = 20000, LobbyMoves = 24, LobbyMisses = 12, LobbyChooseMs = 8000, LobbyTries = 3, StartTries = 6;
 
         /// <summary>Name of the TCP/IP service as the game lists it; a text that matches nothing selects the modem.</summary>
         public static string ServiceName()
@@ -155,6 +155,28 @@ namespace DeCheLan.GameCtl
         public static readonly byte[] TextDcBytes = { 0x8B, 0x02, 0x56, 0x52, 0xFF, 0x50, 0x44 };
         public const uint CallShowWindow = 0x418812, ShowWindowImport = 0x7da7f4;
         public static readonly byte[] ShowWindowBytes = { 0xFF, 0x15, 0xF4, 0xA7, 0x7D, 0 };
+        public const uint GetWindowLongImport = 0x7da828, SetWindowLongImport = 0x7da850;
+
+        /// <summary>Start of "play this sound": cmp byte [eax],0 / je out. SoundOff makes the je a jmp, so nothing is heard while the game is hidden (our clicks on colour and team).</summary>
+        public const uint PlaySound = 0x4a4a69;
+        public static readonly byte[] PlaySoundBytes = { 0x80, 0x38, 0, 0x0F, 0x84, 0xE8, 0, 0, 0 }, SoundOff = { 0x90, 0xE9 }, SoundOn = { 0x0F, 0x84 };
+
+        // the room of the game sets its first values itself: push 3 / call SetMapSize, and for each row: rand & 15 + 1 / push eax / push ebx / call SetCivilisation.
+        // The same lots are drawn again for each empty row while the room is open (there into ebp), and when the rows are set back
+        public const uint RoomMapSize = 0x48a219, GameObject = 0x585e88, MapSize = 0xa7c, Civilisations = 0xa94;
+        public static readonly byte[] RoomMapSizeBytes = { 0x6A, 0x03, 0xE8, 0xD0, 0xD6, 0x07, 0 };
+        public const byte MapLarge = 3, MapGigantic = 5;
+        /// <summary>address, bytes there, bytes instead: mov eax,17 or mov ebp,17. 17 = "Random" in the list of the room.</summary>
+        public static readonly object[][] RoomCivilisation =
+        {
+            new object[] { 0x48a335u, new byte[] { 0x83, 0xE0, 0x0F, 0x33, 0xC2, 0x2B, 0xC2, 0x40, 0x50, 0x53, 0xE8 }, new byte[] { 0xB8, 17, 0, 0, 0, 0x90, 0x90, 0x90 } },
+            new object[] { 0x48c359u, new byte[] { 0x83, 0xE0, 0x0F, 0x33, 0xC2, 0x8B, 0xE8, 0x2B, 0xEA, 0x45, 0xE8 }, new byte[] { 0xBD, 17, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 } },
+            new object[] { 0x48e59du, new byte[] { 0x83, 0xE0, 0x0F, 0x33, 0xC2, 0x2B, 0xC2, 0x40, 0x50, 0x56, 0xE8 }, new byte[] { 0xB8, 17, 0, 0, 0, 0x90, 0x90, 0x90 } }
+        };
+        /// <summary>exwe.dll of the game puts the settings of the last room back when the own room opens: push game / call [0x7ec0af].</summary>
+        public const uint OldSettings = 0x7ea1bb;
+        public static readonly byte[] OldSettingsBytes = { 0xFF, 0x35, 0x88, 0x5E, 0x58, 0, 0xFF, 0x15, 0xAF, 0xC0, 0x7E, 0 };
+        public static byte MapFor(int players) { return players >= 8 ? MapGigantic : MapLarge; }
         public const int SayAgainMs = 8000;
         public const int FullDrawMs = 1500;             // so long for the standstill of a new full screen to begin, its end is waited for in any case
         public const int QuietStartMs = 25000;           // no main menu after that: maybe the game does not get on while it is minimised
