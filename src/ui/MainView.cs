@@ -111,7 +111,7 @@ namespace DeCheLan
         {
             Ui.Show(_maxIcon, !maximized);
             Ui.Show(_restoreIcon, maximized);
-            MaxBtn.ToolTip = maximized ? "Thu về cỡ cũ" : "Phóng to";
+            MaxBtn.ToolTip = Lang.T(maximized ? "Thu về cỡ cũ" : "Phóng to");
         }
 
         // ------------------------------------------------------------------ calls into the app never take the window down
@@ -180,9 +180,9 @@ namespace DeCheLan
             Ui.Show(_updateBar, up != null && up.Phase != UpdatePhase.Restarting);
             if (up != null)
             {
-                string news = string.IsNullOrEmpty(up.Notes) ? "" : "  ·  " + up.Notes;
+                string news = string.IsNullOrEmpty(up.Notes) || Lang.Code != "vi" ? "" : "  ·  " + up.Notes;
                 Ui.SetText(_updateText, up.Phase == UpdatePhase.Failed ? up.Error : "Có bản mới " + up.Version + news + (s.Room != null ? "  ·  Rời phòng rồi cập nhật." : ""));
-                _updateBtn.Content = up.Phase == UpdatePhase.Failed ? "Thử lại" : "Cập nhật ngay";
+                _updateBtn.Content = Lang.T(up.Phase == UpdatePhase.Failed ? "Thử lại" : "Cập nhật ngay");
                 Ui.Show(_updateBtn, s.Room == null);
             }
 
@@ -190,7 +190,7 @@ namespace DeCheLan
             Settings st = s.Settings ?? new Settings();
             bool hasNick = !string.IsNullOrEmpty(st.Nickname);
             Ui.Show(_nickChip, hasNick && s.Page != Page.Setup);
-            Ui.SetText(_nickText, st.Nickname);
+            Ui.SetRaw(_nickText, st.Nickname);
             NetSummary net = NetSummary.From(s);
             Ui.Show(_netChip, s.Page != Page.Setup);
             Ui.SetText(_netText, net.Short);
@@ -277,11 +277,13 @@ namespace DeCheLan
             Flash(_statsCopyText);
         }
 
+        public void Stop() { if (_home != null) _home.Stop(); }
+
         void SaveStats()
         {
             if (_statsDrawn == null || !Live) return;
             Microsoft.Win32.SaveFileDialog d = new Microsoft.Win32.SaveFileDialog();
-            d.Title = "Lưu ảnh thống kê trận"; d.Filter = "Ảnh PNG|*.png"; d.DefaultExt = ".png";
+            d.Title = Lang.T("Lưu ảnh thống kê trận"); d.Filter = Lang.T("Ảnh PNG|*.png"); d.DefaultExt = ".png";
             d.FileName = "tran-" + _statsDrawn.TakenUtc.ToLocalTime().ToString("yyyy-MM-dd-HHmm", System.Globalization.CultureInfo.InvariantCulture) + ".png";
             if (d.ShowDialog(Window.GetWindow(Root)) != true) return;
             System.Windows.Media.Imaging.PngBitmapEncoder enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
@@ -322,7 +324,7 @@ namespace DeCheLan
             box.MinWidth = 280;
             box.HorizontalAlignment = HorizontalAlignment.Center;
             box.Cursor = Cursors.Hand;
-            box.ToolTip = "Bấm để đóng";
+            box.ToolTip = Lang.T("Bấm để đóng");
             DockPanel row = new DockPanel();
             Path icon = Ui.Icon(level == CheckLevel.Ok ? "IcOk" : (level == CheckLevel.Warn ? "IcWarn" : "IcBad"), 17, Ui.B(key));
             icon.Margin = new Thickness(0, 1, 11, 0);
@@ -330,7 +332,7 @@ namespace DeCheLan
             DockPanel.SetDock(icon, Dock.Left);
             row.Children.Add(icon);
             TextBlock tb = new TextBlock();
-            tb.Text = text;
+            tb.Text = Lang.T(text);
             tb.TextWrapping = TextWrapping.Wrap;
             tb.FontSize = 13;
             tb.Foreground = Ui.B("Ink");
@@ -362,10 +364,10 @@ namespace DeCheLan
         public void Ask(string title, string text, string yes, string no, Action onYes)
         {
             Ui.Log("hỏi: " + title);
-            _confirmTitle.Text = title;
-            _confirmText.Text = text;
-            _confirmYes.Content = yes;
-            _confirmNo.Content = no;
+            _confirmTitle.Text = Lang.T(title);
+            _confirmText.Text = Lang.T(text);
+            _confirmYes.Content = Lang.T(yes);
+            _confirmNo.Content = Lang.T(no);
             _confirmAction = onYes; _confirmNoAction = null; _linkOpen = null;
             _confirmChoices.Children.Clear(); Ui.Show(_confirmYes, true); Ui.Show(_confirmNo, true); _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnDanger");
             _focusBeforeOverlay = Keyboard.FocusedElement;
@@ -405,12 +407,12 @@ namespace DeCheLan
             {
                 if (++n > 6) break;
                 string id = c.Id; Button b = new Button(); b.SetResourceReference(FrameworkElement.StyleProperty, n == 1 ? "BtnPrimary" : "Btn");
-                b.Content = c.Name + (s.IsHost && c.Id == LinkRules.Short(s.MyId) ? " (máy bạn)" : "") + "  ·  khoảng " + c.Ms + " ms"; b.Height = 36; b.Margin = new Thickness(0, 8, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Stretch;
+                b.Content = Lang.T(c.Name + (s.IsHost && c.Id == LinkRules.Short(s.MyId) ? " (máy bạn)" : "") + "  ·  khoảng " + c.Ms + " ms"); b.Height = 36; b.Margin = new Thickness(0, 8, 0, 0); b.HorizontalAlignment = HorizontalAlignment.Stretch;
                 b.Click += delegate { _confirmAction = delegate { app.PickDetour(q.Key, id); }; CloseConfirm(true); };
                 _confirmChoices.Children.Add(b);
             }
-            if (n == 0) { TextBlock t = new TextBlock { Text = "Không còn ai trong phòng nối tốt với cả hai người.", TextWrapping = TextWrapping.Wrap }; t.SetResourceReference(FrameworkElement.StyleProperty, "Small"); _confirmChoices.Children.Add(t); }
-            Button stay = new Button { Content = q.Stay, Height = 36, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+            if (n == 0) { TextBlock t = new TextBlock { Text = Lang.T("Không còn ai trong phòng nối tốt với cả hai người."), TextWrapping = TextWrapping.Wrap }; t.SetResourceReference(FrameworkElement.StyleProperty, "Small"); _confirmChoices.Children.Add(t); }
+            Button stay = new Button { Content = Lang.T(q.Stay), Height = 36, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
             stay.SetResourceReference(FrameworkElement.StyleProperty, "Btn"); stay.Click += delegate { CloseConfirm(false); };
             _confirmChoices.Children.Add(stay); if (Live) stay.Focus();
         }
@@ -463,7 +465,7 @@ namespace DeCheLan
         void Flash(TextBlock label)
         {
             string old = label.Tag as string ?? label.Text; label.Tag = old;      // a second click while it still says "Đã chép"
-            label.Text = "Đã chép";
+            label.Text = Lang.T("Đã chép");
             if (!Live) return;
             DispatcherTimer timer = new DispatcherTimer();
             timer.Interval = TimeSpan.FromSeconds(1.6);

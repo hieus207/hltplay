@@ -54,6 +54,8 @@ tests\core\run.cmd
 
 `docs/FLOWS.md` mô tả các bước vào trận và chơi tiếp, `docs/FACTS.md` ghi những gì đã đo được về game. Code dùng C# 5 để biên dịch được bằng trình có sẵn của Windows.
 
+Ngôn ngữ nằm trong `src/lang/` (`vi.json`, `en.json`), mỗi dòng một câu: bên trái là câu trong chương trình, bên phải là chữ hiện ra. Thêm ngôn ngữ thì thêm một file, ví dụ `de.json`. `py tests/lang/check.py` cho biết file nào còn thiếu câu.
+
 ## Giấy phép
 [MIT](LICENSE).
 

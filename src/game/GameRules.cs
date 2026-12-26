@@ -211,9 +211,8 @@ namespace DeCheLan.GameCtl
         public static string DropText(string who)
         {
             string w = Plain((who ?? "").Trim());
-            if (w.Length == 0) w = "Co nguoi";
-            if (w.Length > 90) w = w.Split(',').Length + " nguoi";
-            return w + " bi rot mang.";
+            int many = w.Length > 90 ? w.Split(',').Length : 0;
+            return Plain(Lang.T(w.Length == 0 ? "Có người bị rớt mạng." : many > 0 ? many + " người bị rớt mạng." : w + " bị rớt mạng."));
         }
 
         public static string Plain(string s)

@@ -53,7 +53,7 @@ namespace DeCheLan
         {
             using (Stream s = OpenResource(fileName))
             {
-                try { return XamlReader.Load(s); }
+                try { using (StreamReader r = new StreamReader(s, Encoding.UTF8)) return XamlReader.Parse(Lang.Xaml(r.ReadToEnd())); }
                 catch (Exception e)
                 {
                     Log("XAML " + fileName + ": " + e.Message);
@@ -92,6 +92,13 @@ namespace DeCheLan
         }
 
         public static void SetText(TextBlock t, string text)
+        {
+            text = text == null ? "" : Lang.T(text);
+            if (t.Text != text) t.Text = text;
+        }
+
+        /// <summary>A name or a code: never translated.</summary>
+        public static void SetRaw(TextBlock t, string text)
         {
             if (text == null) text = "";
             if (t.Text != text) t.Text = text;

@@ -18,7 +18,7 @@ sealed class Client
     public FakeVirtualLan Vlan = new FakeVirtualLan();
     public FakeNetAdapters Net;
     public List<string> Notices = new List<string>();
-    public bool Dead;
+    public bool Dead; public AppState Last;
     public AppState S { get { return App.State; } }
 }
 
@@ -43,7 +43,7 @@ sealed class Sim
         c.Game = new FakeGameDriver(Games) { Store = c.Store, Pc = name };
         AppOptions o = new AppOptions { Clock = Clock, ManualPump = true };
         c.App = new AppController(c.Rooms, c.Net = new FakeNetAdapters("10.0.0." + _n), c.Game, c.Store, c.Setup, c.Settings, o, c.Vlan);
-        c.App.Notice += delegate(string t, CheckLevel l) { c.Notices.Add(l + ": " + t); };
+        c.App.Notice += delegate(string t, CheckLevel l) { c.Notices.Add(l + ": " + t); Sentences.All.Add(t); };
         Clients.Add(c);
         Settle();
         return c;
@@ -69,6 +69,7 @@ sealed class Sim
             Settle();
             foreach (Client c in Clients) if (!c.Dead) c.App.Tick();
             Settle();
+            foreach (Client c in Clients) if (!c.Dead && c.S != c.Last) Sentences.From(c.Last = c.S, 0);
         }
     }
 
@@ -93,7 +94,7 @@ static partial class CoreTest
 {
     static int _fail, _ok;
 
-    static void Check(bool ok, string what)
+    internal static void Check(bool ok, string what)
     {
         if (ok) { _ok++; return; }
         _fail++;
@@ -633,12 +634,13 @@ static partial class CoreTest
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         DateTime t0 = DateTime.UtcNow;
-        Action[] all = new Action[] { Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang };
+        Action[] all = new Action[] { LanguageTest, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang };
         foreach (Action test in all)
         {
             try { test(); }
             catch (Exception e) { _fail++; Console.WriteLine("  EXCEPTION: " + e); }
         }
+        Sentences.InEnglish();
         Console.WriteLine((_fail == 0 ? "ALL OK: " : "FAILED " + _fail + ", ok ") + _ok + " checks, " + (int)(DateTime.UtcNow - t0).TotalMilliseconds + " ms");
         return _fail;
     }

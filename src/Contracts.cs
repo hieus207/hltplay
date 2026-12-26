@@ -390,6 +390,9 @@ namespace DeCheLan
         void AnswerInvite(string key, bool yes);        // AppState.InviteAsk
     }
 
+    /// <summary>The language of the window.</summary>
+    public interface IAppLanguage { void SetLanguage(string code); }
+
     public interface IAppTray
     {
         void SetCloseQuits(bool quits);
@@ -412,6 +415,7 @@ namespace DeCheLan
         public string LastMatchId;
         public string GroupCode;                        // virtual LAN group (ContractsVlan.cs); null = none
         public bool AddrAsked;                          // the same once more for the service of 0.3.6, which makes entering a group quick
+        public string Language;                         // "vi", "en" ... as the files in src\lang; null = not decided yet (first start)
         public bool CloseQuits, TrayTold;               // the X of the window ends the program (else it hides next to the clock); the player was told once where it went
         public bool PathAsked;                          // Windows was asked once for the path service (IPathService); never again by itself
     }

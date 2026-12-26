@@ -43,7 +43,7 @@ namespace DeCheLan
             {
                 Team t = l.Count == 0 ? null : l[l.Count - 1];
                 if (t == null || ps[i].Team == 0 || ps[t.First].Team != ps[i].Team)
-                { t = new Team { First = i, Name = ps[i].Team > 0 ? "Đội " + ps[i].Team : ps[i].Name }; l.Add(t); }
+                { t = new Team { First = i, Name = ps[i].Team > 0 ? Lang.T("Đội " + ps[i].Team) : ps[i].Name }; l.Add(t); }
                 else any = true;
                 t.Count++; t.Share += share[i];
                 if (ps[i].Result == 1) t.Result = 1; else if (t.Count == 1) t.Result = ps[i].Result; else if (ps[i].Result == 0 && t.Result == 2) t.Result = 0;
@@ -88,22 +88,22 @@ namespace DeCheLan
             DockPanel head = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
             TextBlock clock = new TextBlock { Text = Ui.Clock(m.TimeMs), Style = Ui.S("Clock"), FontSize = 30, VerticalAlignment = VerticalAlignment.Bottom };
             DockPanel.SetDock(clock, Dock.Right); head.Children.Add(clock);
-            TextBlock len = new TextBlock { Text = "Thời gian trận", Style = Ui.S("Muted"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 10, 6) };
+            TextBlock len = new TextBlock { Text = Lang.T("Thời gian trận"), Style = Ui.S("Muted"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 10, 6) };
             DockPanel.SetDock(len, Dock.Right); head.Children.Add(len);
             StackPanel title = new StackPanel();
-            title.Children.Add(new TextBlock { Text = "Thống kê trận", Style = Ui.S("H1"), FontSize = 23 });
-            title.Children.Add(new TextBlock { Text = ps.Count + " người chơi  ·  " + Ui.When(m.TakenUtc, nowLocal), Style = Ui.S("Small"), Margin = new Thickness(0, 1, 0, 0) });
+            title.Children.Add(new TextBlock { Text = Lang.T("Thống kê trận"), Style = Ui.S("H1"), FontSize = 23 });
+            title.Children.Add(new TextBlock { Text = Lang.T(ps.Count + " người chơi  ·  " + Ui.When(m.TakenUtc, nowLocal)), Style = Ui.S("Small"), Margin = new Thickness(0, 1, 0, 0) });
             head.Children.Add(title);
             root.Children.Add(head);
 
             root.Children.Add(Table(ps, share, teams));
-            root.Children.Add(new TextBlock { Text = "Kích = lúc bấm nâng đời.  Dân, Dân số = nhiều nhất cùng lúc.  Số vàng đậm = tốt nhất cột.", Style = Ui.S("Muted"), Margin = new Thickness(0, 8, 0, 0) });
+            root.Children.Add(new TextBlock { Text = Lang.T("Kích = lúc bấm nâng đời.  Dân, Dân số = nhiều nhất cùng lúc.  Số vàng đậm = tốt nhất cột."), Style = Ui.S("Muted"), Margin = new Thickness(0, 8, 0, 0) });
 
             if (ps[0].History != null && StatsRules.Samples(ps) > 1)
             {
                 StackPanel cap = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 7) };
                 cap.Children.Add(new TextBlock { Text = "Timeline", Style = Ui.S("H3"), Foreground = Ui.B("Ink"), VerticalAlignment = VerticalAlignment.Bottom });
-                cap.Children.Add(new TextBlock { Text = "Phần dân số của mỗi người, % là lúc hết trận. Chấm 2, 3, 4 = lúc lên xong đời đó." + (live ? " Rê chuột để xem từng phút." : ""), Style = Ui.S("Muted"), Margin = new Thickness(10, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom });
+                cap.Children.Add(new TextBlock { Text = Lang.T("Phần dân số của mỗi người, % là lúc hết trận. Chấm 2, 3, 4 = lúc lên xong đời đó." + (live ? " Rê chuột để xem từng phút." : "")), Style = Ui.S("Muted"), Margin = new Thickness(10, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom });
                 root.Children.Add(cap);
                 if (teams.Count > 0) root.Children.Add(TeamBar(teams));
                 root.Children.Add(Timeline(ps, share, teams, m.TimeMs, live));
@@ -124,7 +124,7 @@ namespace DeCheLan
 
             for (int c = 0; c < cols.Length; c++)
             {
-                Put(g, new TextBlock { Text = cols[c].Title, ToolTip = cols[c].Tip, Style = Ui.S("Muted"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }, 0, c + 1);
+                Put(g, new TextBlock { Text = Lang.T(cols[c].Title), ToolTip = Lang.T(cols[c].Tip), Style = Ui.S("Muted"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }, 0, c + 1);
                 int? best = null; bool differ = false; int? first = null;
                 foreach (PlayerStats p in ps)
                 {
@@ -181,12 +181,12 @@ namespace DeCheLan
 
         static string Show(Col c, int? v)
         {
-            return v == null ? "–" : c.Time ? Ui.Clock(v.Value) : c.Percent ? v.Value + "%" : v.Value.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '.');
+            return v == null ? "–" : c.Time ? Ui.Clock(v.Value) : c.Percent ? v.Value + "%" : v.Value.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', Lang.Code == "vi" ? '.' : ',');
         }
 
         static TextBlock Outcome(int result)
         {
-            return new TextBlock { Text = result == 1 ? "Thắng" : "Thua", FontSize = 12, Foreground = Ui.B(result == 1 ? "Ok" : "Ink3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 1, 6, 0) };
+            return new TextBlock { Text = Lang.T(result == 1 ? "Thắng" : "Thua"), FontSize = 12, Foreground = Ui.B(result == 1 ? "Ok" : "Ink3"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 1, 6, 0) };
         }
 
         static void Put(Grid g, UIElement e, int row, int col) { Grid.SetRow(e, row); Grid.SetColumn(e, col); g.Children.Add(e); }
@@ -248,7 +248,7 @@ namespace DeCheLan
             {
                 double x = W * min * 60000.0 / span;
                 if (min > 0) c.Children.Add(new Line { X1 = x, X2 = x, Y1 = 0, Y2 = ChartH + 4, Stroke = Ui.B("Bg1"), StrokeThickness = 1, Opacity = .35 });
-                TextBlock t = new TextBlock { Text = min + (min == 0 ? " phút" : ""), Style = Ui.S("Muted"), FontSize = 11 };
+                TextBlock t = new TextBlock { Text = Lang.T(min + (min == 0 ? " phút" : "")), Style = Ui.S("Muted"), FontSize = 11 };
                 t.Measure(new Size(200, 50));
                 Canvas.SetLeft(t, min == 0 ? 0 : Math.Min(W - t.DesiredSize.Width, x - t.DesiredSize.Width / 2)); Canvas.SetTop(t, ChartH + 6);
                 c.Children.Add(t);
@@ -263,7 +263,7 @@ namespace DeCheLan
                     if (at[a] <= 0 || at[a] > timeMs) continue;
                     double pos = Math.Min(n - 1, at[a] / (double)StatsRules.SampleMs); int i = Math.Min(n - 2, (int)pos); double f = pos - i;
                     double y = ((edge[i][k] + edge[i][k + 1]) * (1 - f) + (edge[i + 1][k] + edge[i + 1][k + 1]) * f) / 2 * ChartH, x = Math.Max(9, Math.Min(W - 9, W * pos / (n - 1)));
-                    Border dot = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Ui.B("Bg0"), BorderBrush = Ui.B("Bg1"), BorderThickness = new Thickness(1), ToolTip = ps[k].Name + ": Đời " + (a + 2) + " lúc " + Ui.Clock(at[a]) };
+                    Border dot = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Ui.B("Bg0"), BorderBrush = Ui.B("Bg1"), BorderThickness = new Thickness(1), ToolTip = Lang.T(ps[k].Name + ": Đời " + (a + 2) + " lúc " + Ui.Clock(at[a])) };
                     dot.Child = new TextBlock { Text = (a + 2).ToString(CultureInfo.InvariantCulture), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Ui.B("Ink"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0) };
                     Canvas.SetLeft(dot, x - 9); Canvas.SetTop(dot, y - 9); Panel.SetZIndex(dot, 2); c.Children.Add(dot);
                     taken.Add(new Rect(x - 13, y - 9, 26, 18));
@@ -311,7 +311,7 @@ namespace DeCheLan
                 line.X1 = line.X2 = W * i / (n - 1);
                 rows.Children.Clear();
                 int[] now = StatsRules.Shares(ps, i); int next = 0;
-                rows.Children.Add(new TextBlock { Text = "Phút " + Ui.Clock(i * StatsRules.SampleMs), Style = Ui.S("Muted"), Margin = new Thickness(0, 0, 0, 3) });
+                rows.Children.Add(new TextBlock { Text = Lang.T("Phút " + Ui.Clock(i * StatsRules.SampleMs)), Style = Ui.S("Muted"), Margin = new Thickness(0, 0, 0, 3) });
                 for (int k = 0; k < ps.Count; k++)
                 {
                     if (next < teams.Count && teams[next].First == k)

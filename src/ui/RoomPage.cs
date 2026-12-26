@@ -276,13 +276,13 @@ namespace DeCheLan
             VlanState v = s.Vlan;
             bool over = OverGroup(s), wait = v != null && v.Phase == VlanPhase.Connecting;
             Ui.Show(_inviteCodeBox, over);
-            if (over) Ui.SetText(_inviteCode, v.GroupCode);
+            if (over) Ui.SetRaw(_inviteCode, v.GroupCode);
             Ui.SetText(_inviteIp, s.RoomAddress);
             string note = over ? "Bạn bè nhập mã nhóm ở sảnh là thấy phòng. Không thấy thì nhập địa chỉ phòng."
                 : wait && s.IsHost && r.Members.Count == 1 ? "Nhóm đang nối. Nối xong phòng tự chuyển sang mạng của nhóm, lúc đó hãy gửi lời mời."
                 : v != null && v.Phase == VlanPhase.Ready && s.IsHost ? "Phòng đang mở trên mạng trong nhà, người ở nơi khác chưa vào được. Muốn họ vào thì rời phòng rồi tạo lại."
                 : "Chỉ máy cùng mạng với chủ phòng vào được bằng địa chỉ này.";
-            Ui.SetText(_inviteNote, note); Ui.Show(_inviteNote, !over); F<FrameworkElement>("InviteLine").ToolTip = note;
+            Ui.SetText(_inviteNote, note); Ui.Show(_inviteNote, !over); F<FrameworkElement>("InviteLine").ToolTip = Lang.T(note);
             UpdatePeople(s, r);
         }
 
@@ -317,12 +317,12 @@ namespace DeCheLan
                 if (isFree)
                 {
                     Button b = new Button { Style = Ui.S("Btn"), Height = 28, MinWidth = 84, FontSize = 12, Padding = new Thickness(10, 0, 10, 0), Margin = new Thickness(12, 0, 0, 0), IsEnabled = can,
-                        Content = p.Invite == null ? "Mời" : p.Invite == "lost" ? "Mời lại" : p.Invite == "no" ? "Để sau" : p.Invite == "busy" ? "Đang bận" : "Đã mời" };
+                        Content = Lang.T(p.Invite == null ? "Mời" : p.Invite == "lost" ? "Mời lại" : p.Invite == "no" ? "Để sau" : p.Invite == "busy" ? "Đang bận" : "Đã mời") };
                     System.Windows.Automation.AutomationProperties.SetName(b, b.Content + " " + p.Nickname);
                     b.Click += delegate { _view.Do("Invite", delegate { app.Invite(id); }); };
                     DockPanel.SetDock(b, Dock.Right); d.Children.Add(b);
                 }
-                TextBlock st = new TextBlock { Text = p.Invite == "lost" && isFree ? "lời mời chưa tới" : Ui.PersonText(p), Style = Ui.S("Small"), MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+                TextBlock st = new TextBlock { Text = Lang.T(p.Invite == "lost" && isFree ? "lời mời chưa tới" : Ui.PersonText(p)), Style = Ui.S("Small"), MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
                 DockPanel.SetDock(st, Dock.Right); d.Children.Add(st);
                 d.Children.Add(new TextBlock { Text = p.Nickname, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B("Ink") });
                 box.Children.Add(new Border { Child = d, Padding = new Thickness(0, 6, 4, 6), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Ui.B("Line") });
@@ -352,10 +352,10 @@ namespace DeCheLan
             foreach (List<SavePlayer> side in new[] { a, b })
             {
                 StackPanel col = new StackPanel { Margin = side == a ? new Thickness(0, 0, 12, 0) : new Thickness(4, 0, 4, 0) };
-                if (sides) col.Children.Add(new TextBlock { Text = side == a ? "Đội 1" : "Đội 2", Style = Ui.S("Small"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) });
+                if (sides) col.Children.Add(new TextBlock { Text = Lang.T(side == a ? "Đội 1" : "Đội 2"), Style = Ui.S("Small"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 2) });
                 foreach (SavePlayer p in side)
                 {
-                    DockPanel d = new DockPanel { Margin = new Thickness(0, 3, 0, 3), ToolTip = "Màu " + Ui.ColorNames[p.Color] + (p.Civ == null ? "" : ", quân " + p.Civ) };
+                    DockPanel d = new DockPanel { Margin = new Thickness(0, 3, 0, 3), ToolTip = Lang.T("Màu " + Ui.ColorNames[p.Color] + (p.Civ == null ? "" : ", quân " + p.Civ)) };
                     Border c = new Border { Width = 13, Height = 13, CornerRadius = new CornerRadius(2), Background = Ui.PlayerBrush(p.Color), BorderBrush = Ui.B("Line2"), BorderThickness = new Thickness(1), Margin = new Thickness(0, 3, 8, 0), VerticalAlignment = VerticalAlignment.Top };
                     DockPanel.SetDock(c, Dock.Left); d.Children.Add(c);
                     StackPanel t = new StackPanel();
@@ -407,8 +407,8 @@ namespace DeCheLan
             {
                 ComboBoxItem it = new ComboBoxItem();
                 it.Uid = x.Hash ?? "";
-                it.Content = "Phút " + Ui.Clock(x.WorldTimeMs) + "  ·  " + (x.AtDrop && x.Match != null && x.Match.DroppedAtMs > 0 ? "lúc rớt mạng, " : "") + Ui.When(x.WrittenUtc, _view.Now());
-                if (x.Match != null && !string.IsNullOrEmpty(x.Match.RoomName)) it.Tag = x.Match.RoomName;
+                it.Content = Lang.T("Phút " + Ui.Clock(x.WorldTimeMs) + "  ·  " + (x.AtDrop && x.Match != null && x.Match.DroppedAtMs > 0 ? "lúc rớt mạng, " : "") + Ui.When(x.WrittenUtc, _view.Now()));
+                if (x.Match != null && !string.IsNullOrEmpty(x.Match.RoomName)) it.Tag = Lang.T(x.Match.RoomName);
                 _savePick.Items.Add(it);
                 if (save != null && x.Hash == save.Hash) sel = it;
             }
@@ -568,7 +568,7 @@ namespace DeCheLan
                 DockPanel.SetDock(ic, Dock.Left);
                 d.Children.Add(ic);
                 TextBlock t = new TextBlock();
-                t.Text = p.Value + (shown == 3 && list.Count > 3 ? "  (và " + (list.Count - 3) + " việc nữa)" : "");
+                t.Text = Lang.T(p.Value + (shown == 3 && list.Count > 3 ? "  (và " + (list.Count - 3) + " việc nữa)" : ""));
                 t.Style = Ui.S("Body");
                 d.Children.Add(t);
                 b.Child = d;
@@ -614,8 +614,8 @@ namespace DeCheLan
             {
                 ComboBoxItem it = new ComboBoxItem();
                 it.Uid = g;
-                it.Content = Ui.GroupName(g);
-                it.Tag = have[g] >= told ? "cả phòng có" : have[g] + "/" + told + " người có";
+                it.Content = Lang.T(Ui.GroupName(g));
+                it.Tag = have[g] >= told ? Lang.T("cả phòng có") : Lang.T(have[g] + "/" + told + " người có");
                 _groupPick.Items.Add(it);
                 if (g == r.DataGroup) sel = it;
             }
@@ -665,7 +665,7 @@ namespace DeCheLan
                 {
                     t.Foreground = Ui.B("Ink3");
                     t.FontSize = 12;
-                    t.Inlines.Add(new Run("—  " + l.Text));
+                    t.Inlines.Add(new Run("—  " + Lang.T(l.Text)));
                 }
                 else
                 {
@@ -898,17 +898,17 @@ namespace DeCheLan
                 if (m == null) return;
                 MemberStatus st = m.Status ?? new MemberStatus();
                 bool me = m.Id == s.MyId;
-                Ui.SetText(_name, m.Nickname);
+                Ui.SetRaw(_name, m.Nickname);
                 _name.ToolTip = m.Nickname + (string.IsNullOrEmpty(m.Ip) ? "" : "  ·  " + m.Ip);
                 Ui.Show(_crown, m.Id == r.HostId);
                 Ui.Show(_you, me);
                 bool hd = st.Kind == GameKind.HD;
                 Ui.Show(_kindBadge, st.Kind != GameKind.Unknown);
-                _kindText.Text = Ui.KindText(st.Kind);
+                _kindText.Text = Lang.T(Ui.KindText(st.Kind));
                 _kindText.Foreground = Ui.B(hd ? "Bronze" : "Ink");
                 _kindBorder.BorderBrush = Ui.B(hd ? "BronzeDim" : "Line2");
                 _kindBorder.Background = hd ? Brushes.Transparent : Ui.B("Bg3");
-                _kindBorder.ToolTip = hd ? "Bản HD" : "Bản R2R (gốc). Chơi chung với bản HD được.";
+                _kindBorder.ToolTip = Lang.T(hd ? "Bản HD" : "Bản R2R (gốc). Chơi chung với bản HD được.");
 
                 // medal
                 bool inMatch = (r.Phase == RoomPhase.Playing || r.Phase == RoomPhase.Preparing) && st.WorldPlayer > 0;
@@ -920,19 +920,19 @@ namespace DeCheLan
                     _medalBg.Fill = Ui.PlayerBrush(col); _medalBg.Stroke = Ui.PlayerBrush(col);
                     _medalNo.Text = (had == null ? pn : MatchRules.ShownNumber(save.Match, pn)).ToString(CultureInfo.InvariantCulture);
                     _medalNo.Foreground = col == 1 || col == 2 || col == 4 ? Brushes.White : Ui.B("OnBronze");
-                    _medalBg.ToolTip = colours ? "Màu " + Ui.ColorNames[col] + ", chọn sẵn theo chỗ ngồi" : "Quân số " + _medalNo.Text + " (" + Ui.ColorNames[col] + ") trong trận";
+                    _medalBg.ToolTip = Lang.T(colours ? "Màu " + Ui.ColorNames[col] + ", chọn sẵn theo chỗ ngồi" : "Quân số " + _medalNo.Text + " (" + Ui.ColorNames[col] + ") trong trận");
                 }
                 else if (load && save != null)
                 {
                     _medalBg.Fill = Ui.B("WarnTint"); _medalBg.Stroke = Ui.B("Warn");
                     _medalNo.Text = "?"; _medalNo.Foreground = Ui.B("Warn");
-                    _medalBg.ToolTip = "Chưa được xếp quân trong trận đã lưu";
+                    _medalBg.ToolTip = Lang.T("Chưa được xếp quân trong trận đã lưu");
                 }
                 else
                 {
                     _medalBg.Fill = Ui.B("Bg3"); _medalBg.Stroke = Ui.B("Line2");
                     _medalNo.Text = m.Seat.ToString(CultureInfo.InvariantCulture); _medalNo.Foreground = Ui.B("Ink2");
-                    _medalBg.ToolTip = "Ghế " + m.Seat;
+                    _medalBg.ToolTip = Lang.T("Ghế " + m.Seat);
                 }
 
                 // second line and the sign at the right
@@ -975,8 +975,8 @@ namespace DeCheLan
                 }
                 Ui.SetText(_line2, text);
                 _line2.Foreground = Ui.B(key);
-                _line2.ToolTip = !m.Online ? null : (!string.IsNullOrEmpty(st.Error) ? st.Error : (!st.SetupOk ? st.SetupProblem : null));
-                _card.BorderBrush = Ui.B(border); _card.ToolTip = LinkRules.Of(r, m);
+                _line2.ToolTip = !m.Online ? null : Lang.T(!string.IsNullOrEmpty(st.Error) ? st.Error : (!st.SetupOk ? st.SetupProblem : null));
+                _card.BorderBrush = Ui.B(border); _card.ToolTip = Lang.T(LinkRules.Of(r, m));
                 _card.Opacity = m.Online ? 1 : 0.62;
 
                 bool showPing = m.Online && m.PingMs >= 0 && m.Id != r.HostId && !me;

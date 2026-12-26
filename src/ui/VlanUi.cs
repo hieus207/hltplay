@@ -20,7 +20,7 @@ namespace DeCheLan
                 case VlanPhase.NotInstalled: key = "Ink3"; return "Chưa cài";
                 case VlanPhase.ServiceDown: key = "Bad"; return "Chưa chạy";
                 case VlanPhase.Failed: key = "Bad"; return "Không nối được";
-                default: key = "Ink3"; spin = true; return "Đang xem…";
+                default: key = "Ink3"; spin = true; return "Đang kiểm tra…";
             }
         }
 
@@ -44,7 +44,8 @@ namespace DeCheLan
                 case VlanPhase.Failed:
                     return !string.IsNullOrEmpty(v.Error) ? v.Error : "Không nối được vào nhóm. Kiểm tra mạng Internet rồi bấm «Thử lại».";
                 default:
-                    return "Đang xem mạng của nhóm trên máy này…";
+                    return string.IsNullOrEmpty(v.GroupCode) ? "Đang kiểm tra máy này đã cài phần mạng của nhóm (ZeroTier) chưa, thường mất vài giây."
+                        : "Đang mở lại nhóm " + v.GroupCode + " bạn đã vào lần trước, thường mất vài giây.";
             }
         }
 
@@ -60,11 +61,10 @@ namespace DeCheLan
         public static string TimeText(VlanState v, DateTime utc)
         {
             int s = v.SinceUtc.Ticks == 0 ? 0 : (int)Math.Max(0, (utc - v.SinceUtc).TotalSeconds);
-            string t = "Đã " + Span(s), usual = v.UsualMs > 0 ? Span((v.UsualMs + 500) / 1000) : null;
-            if (usual != null && s <= v.UsualMs / 1000 + 5) return t + ", lần trước trên máy này mất " + usual;
-            return t + (s < 60 ? ", thường từ 10 giây tới hơn 1 phút" : ", Windows trên máy này hơi chậm, chờ thêm chút");
+            if (v.UsualMs > 0 && s <= v.UsualMs / 1000 + 5) return "Đã " + Span(s) + ", lần trước trên máy này mất " + Span((v.UsualMs + 500) / 1000) + ".";
+            return s < 60 ? "Đã " + Span(s) + ", thường từ 10 giây tới hơn 1 phút." : "Đã " + Span(s) + ", Windows trên máy này hơi chậm, chờ thêm chút.";
         }
-        static string Span(int s) { return s < 60 ? s + " giây" : (s / 60) + " phút" + (s % 60 == 0 ? "" : " " + (s % 60) + " giây"); }
+        static string Span(int s) { return s < 60 ? s + " giây" : s % 60 == 0 ? (s / 60) + " phút" : (s / 60) + " phút " + (s % 60) + " giây"; }
 
         /// <summary>"Thấy 3 máy bạn · 2 nối thẳng, 1 đi vòng"</summary>
         public static string PeersText(VlanState v)

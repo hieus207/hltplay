@@ -109,7 +109,7 @@ namespace DeCheLan
         string DefaultRoomName(AppState s)
         {
             string nick = s.Settings != null ? s.Settings.Nickname : null;
-            return string.IsNullOrEmpty(nick) ? "Phòng Đế Chế" : "Phòng của " + nick;
+            return string.IsNullOrEmpty(nick) ? Lang.T("Phòng Đế Chế") : Lang.T("Phòng của " + nick);
         }
 
         void CreateRoom()
@@ -126,7 +126,7 @@ namespace DeCheLan
             string problem = CheckAddress(t);
             if (problem != null)
             {
-                _ipError.Text = problem;
+                _ipError.Text = Lang.T(problem);
                 Ui.Show(_ipError, true);
                 return;
             }
@@ -204,19 +204,19 @@ namespace DeCheLan
             if (r == null) return;
             string clock = Ui.Clock(r.WorldTimeMs);
             string room = r.Match != null && !string.IsNullOrEmpty(r.Match.RoomName) ? r.Match.RoomName : "Trận chưa xong";
-            _resumeTitle.Text = room + ", dừng ở phút " + clock;
+            _resumeTitle.Text = Lang.T(room + ", dừng ở phút " + clock);
             string names = r.Match != null ? Ui.Names(r.Match.Players, 4) : "";
             string line = "Lưu lúc " + Ui.When(r.WrittenUtc, _view.Now());
             if (names.Length > 0) line += "  ·  " + names;
-            _resumeLine.Text = line;
-            _resumeBtnText.Text = "Mở phòng chơi tiếp từ " + clock;
+            _resumeLine.Text = Lang.T(line);
+            _resumeBtnText.Text = Lang.T("Mở phòng chơi tiếp từ " + clock);
         }
 
         void UpdateRooms(AppState s)
         {
             List<RoomInfo> list = s.Rooms ?? new List<RoomInfo>();
             Ui.Show(_roomsSpin, s.RoomsBusy);
-            _roomsCount.Text = s.RoomsBusy ? "đang tìm…" : (list.Count == 0 ? "" : list.Count + " phòng");
+            _roomsCount.Text = Lang.T(s.RoomsBusy ? "đang tìm…" : (list.Count == 0 ? "" : list.Count + " phòng"));
             bool empty = list.Count == 0;
             Ui.Show(_empty, empty);
             Ui.Show(_roomsScroll, !empty);
@@ -257,28 +257,28 @@ namespace DeCheLan
             string action = null;
             if (s.RoomsBusy)
             {
-                _emptyTitle.Text = "Đang tìm phòng…";
-                _emptyText.Text = "Chờ vài giây. Phòng của bạn bè cùng mạng sẽ tự hiện ra ở đây.";
+                _emptyTitle.Text = Lang.T("Đang tìm phòng…");
+                _emptyText.Text = Lang.T("Chờ vài giây. Phòng của bạn bè cùng mạng sẽ tự hiện ra ở đây.");
             }
             else if (n.Level == CheckLevel.Ok)
             {
-                _emptyTitle.Text = "Chưa có ai mở phòng";
-                _emptyText.Text = "Bạn tạo phòng ở bên phải, anh em cùng mạng sẽ thấy ngay. Nếu có người đã mở phòng mà ở đây không hiện, xin địa chỉ của chủ phòng rồi nhập vào ô «Vào bằng địa chỉ».";
+                _emptyTitle.Text = Lang.T("Chưa có ai mở phòng");
+                _emptyText.Text = Lang.T("Bạn tạo phòng ở bên phải, anh em cùng mạng sẽ thấy ngay. Nếu có người đã mở phòng mà ở đây không hiện, xin địa chỉ của chủ phòng rồi nhập vào ô «Vào bằng địa chỉ».");
             }
             else if (n.Adapter == null)
             {
-                _emptyTitle.Text = "Máy chưa có mạng";
-                _emptyText.Text = "Không thấy kết nối mạng nào nên không tìm được phòng. Kiểm tra dây mạng hoặc Wi-Fi rồi bấm «Tìm lại».";
+                _emptyTitle.Text = Lang.T("Máy chưa có mạng");
+                _emptyText.Text = Lang.T("Không thấy kết nối mạng nào nên không tìm được phòng. Kiểm tra dây mạng hoặc Wi-Fi rồi bấm «Tìm lại».");
             }
             else
             {
-                _emptyTitle.Text = "Chưa thấy phòng nào";
-                _emptyText.Text = n.Hint + " Sau đó bấm «Tìm lại».";
+                _emptyTitle.Text = Lang.T("Chưa thấy phòng nào");
+                _emptyText.Text = Lang.T(n.Hint + " Sau đó bấm «Tìm lại».");
                 action = "Mở Cài đặt để chọn mạng";
                 _emptyClick = delegate { _view.Do("OpenSetup", delegate { _app.OpenSetup(); }); };
             }
             Ui.Show(_emptyAction, action != null);
-            if (action != null) _emptyAction.Content = action;
+            if (action != null) _emptyAction.Content = Lang.T(action);
         }
 
         // ------------------------------------------------------------------ the network and the group
@@ -327,7 +327,7 @@ namespace DeCheLan
             bool joined = v.Phase == VlanPhase.Ready || v.Phase == VlanPhase.Connecting;
             bool showCode = hasCode && (joined || v.Phase == VlanPhase.Failed || v.Phase == VlanPhase.ServiceDown);
             Ui.Show(_codeRow, showCode);
-            if (showCode) Ui.SetText(_codeText, v.GroupCode);
+            if (showCode) Ui.SetRaw(_codeText, v.GroupCode);
             _codeText.Opacity = v.Phase == VlanPhase.Ready ? 1 : 0.6;
 
             int peers = v.Peers != null ? v.Peers.Count : 0;
@@ -405,6 +405,9 @@ namespace DeCheLan
         }
 
         DispatcherTimer _stepTimer; VlanState _stepOf;
+
+        /// <summary>This page is replaced by a new one (other language).</summary>
+        public void Stop() { if (_stepTimer != null) _stepTimer.Stop(); }
         /// <summary>While the PC gets into a group: a bar per step, the step in words, and the time, which goes on by itself.</summary>
         void UpdateSteps(VlanState v)
         {
@@ -420,7 +423,7 @@ namespace DeCheLan
             if (_stepTimer == null) { _stepTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; _stepTimer.Tick += delegate { StepTime(); }; }
             _stepTimer.Start();
         }
-        void StepTime() { if (_stepOf != null) Ui.SetText(Ui.Find<TextBlock>(Root, "GroupTime"), VlanUi.TimeText(_stepOf, _view.Live ? DateTime.UtcNow : _stepOf.SinceUtc.AddSeconds(35)) + "."); }
+        void StepTime() { if (_stepOf != null) Ui.SetText(Ui.Find<TextBlock>(Root, "GroupTime"), VlanUi.TimeText(_stepOf, _view.Live ? DateTime.UtcNow : _stepOf.SinceUtc.AddSeconds(35))); }
 
         string _peopleSig;
         /// <summary>Everybody who has the client open, by the name he plays with.</summary>
@@ -432,18 +435,18 @@ namespace DeCheLan
             {
                 Person p = s.People[i]; DockPanel d = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
                 Ellipse e = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Center, Fill = Ui.B(p.State == PersonState.Free ? "Ok" : p.State == PersonState.Busy ? "Ink3" : "Warn") };
-                TextBlock st = new TextBlock { Text = Ui.PersonText(p), Style = Ui.S("Small"), MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                TextBlock st = new TextBlock { Text = Lang.T(Ui.PersonText(p)), Style = Ui.S("Small"), MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
                 TextBlock n = new TextBlock { Text = p.Nickname, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B("Ink") };
                 DockPanel.SetDock(e, Dock.Left); DockPanel.SetDock(st, Dock.Right); d.Children.Add(e); d.Children.Add(st); d.Children.Add(n); box.Children.Add(d);
             }
-            if (s.People.Count > 8) box.Children.Add(new TextBlock { Text = "và " + (s.People.Count - 8) + " người nữa", Style = Ui.S("Small"), Margin = new Thickness(16, 4, 0, 0) });
+            if (s.People.Count > 8) box.Children.Add(new TextBlock { Text = Lang.T("và " + (s.People.Count - 8) + " người nữa"), Style = Ui.S("Small"), Margin = new Thickness(16, 4, 0, 0) });
         }
 
         void AddAction(string text, string style, Action click)
         {
             Button b = new Button();
             b.Style = Ui.S(style);
-            b.Content = text;
+            b.Content = Lang.T(text);
             bool ghost = style == "BtnGhost";
             b.Height = ghost ? 26 : 32;
             if (ghost) { b.Foreground = Ui.B("Bronze"); b.Margin = new Thickness(_netActions.Children.Count == 0 ? -10 : 0, 0, 2, 0); }
@@ -536,7 +539,7 @@ namespace DeCheLan
                 _players.HorizontalAlignment = HorizontalAlignment.Center;
                 pl.Children.Add(_players);
                 TextBlock plLabel = new TextBlock();
-                plLabel.Text = "người";
+                plLabel.Text = Lang.T("người");
                 plLabel.FontSize = 11; plLabel.Foreground = Ui.B("Ink3");
                 plLabel.HorizontalAlignment = HorizontalAlignment.Center;
                 plLabel.Margin = new Thickness(0, -1, 0, 0);
@@ -571,7 +574,7 @@ namespace DeCheLan
                 _icon.Fill = Ui.B(c);
                 Ui.SetText(_name, string.IsNullOrEmpty(r.Name) ? "Phòng không tên" : r.Name);
                 bool hd = r.HostKind == GameKind.HD;
-                _kindText.Text = Ui.KindText(r.HostKind);
+                _kindText.Text = Lang.T(Ui.KindText(r.HostKind));
                 _kindText.Foreground = Ui.B(hd ? "Bronze" : "Ink");
                 _kind.BorderBrush = Ui.B(hd ? "BronzeDim" : "Line2");
                 _kind.Background = hd ? Brushes.Transparent : Ui.B("Bg3");
@@ -587,9 +590,9 @@ namespace DeCheLan
                 Ui.SetText(_players, r.Players + "/" + (r.MaxPlayers > 0 ? r.MaxPlayers : 8));
                 Ui.SetText(_ping, r.PingMs >= 0 ? r.PingMs + " ms" : "");
                 _ping.Foreground = Ui.B(r.PingMs < 0 ? "Ink3" : (r.PingMs <= 80 ? "Ok" : (r.PingMs <= 180 ? "Warn" : "Bad")));
-                Root.ToolTip = r.Phase == RoomPhase.Waiting
+                Root.ToolTip = Lang.T(r.Phase == RoomPhase.Waiting
                     ? "Bấm để vào phòng này"
-                    : "Phòng đang có trận. Bấm để vào lại nếu bạn vừa bị rớt khỏi phòng này.";
+                    : "Phòng đang có trận. Bấm để vào lại nếu bạn vừa bị rớt khỏi phòng này.");
             }
         }
     }

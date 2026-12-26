@@ -22,10 +22,13 @@
         <TextBlock x:Name="Sub" Style="{DynamicResource Small}" FontSize="13" Margin="0,4,0,0"/>
       </StackPanel>
 
-      <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,0,0">
+      <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0">
         <TextBlock x:Name="Version" Style="{DynamicResource Small}" VerticalAlignment="Center"/>
         <Button x:Name="CheckUpdate" Style="{DynamicResource Btn}" Height="30" Margin="12,0,0,0" Content="Kiểm tra cập nhật"/>
-        <Button x:Name="Source" Style="{DynamicResource Btn}" Height="30" Margin="8,0,0,0" Content="Mã nguồn trên GitHub"/>
+        <Button x:Name="Source" Style="{DynamicResource Btn}" Height="30" Margin="8,0,0,0" Content="Mã nguồn GitHub"/>
+        <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcGlobe}" Width="15" Height="15" Margin="16,0,6,0"/>
+        <TextBlock Style="{DynamicResource Small}" Text="Language" VerticalAlignment="Center"/>
+        <ComboBox x:Name="Language" Height="30" MinWidth="104" Margin="8,0,0,0" ToolTip="Ngôn ngữ / Language"/>
       </StackPanel>
 
       <!-- what the player tells us -->

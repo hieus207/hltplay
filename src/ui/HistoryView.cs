@@ -15,13 +15,13 @@ namespace DeCheLan
         public static FrameworkElement List(List<MatchStats> all, SiteState hm, string me, DateTime now, Action<MatchStats> open, Action<string> connect, Action<string> copy)
         {
             StackPanel root = new StackPanel { Width = W, Margin = new Thickness(22, 14, 22, 14) };
-            root.Children.Add(new TextBlock { Text = "Lịch sử đấu", Style = Ui.S("H1"), FontSize = 23 });
-            root.Children.Add(new TextBlock { Text = all.Count == 0 ? "Chưa có trận nào trên máy này." : all.Count + " trận trên máy này. Bấm vào trận để xem bảng thống kê.", Style = Ui.S("Small"), Margin = new Thickness(0, 1, 0, 12) });
+            root.Children.Add(new TextBlock { Text = Lang.T("Lịch sử đấu"), Style = Ui.S("H1"), FontSize = 23 });
+            root.Children.Add(new TextBlock { Text = Lang.T(all.Count == 0 ? "Chưa có trận nào trên máy này." : all.Count + " trận trên máy này. Bấm vào trận để xem bảng thống kê."), Style = Ui.S("Small"), Margin = new Thickness(0, 1, 0, 12) });
             root.Children.Add(Link(hm ?? new SiteState(), me, connect, copy));
             if (all.Count > 0)
             {
                 Grid head = Columns(new Thickness(13, 0, 21, 4)); string[] t = { "Lúc", "Thời gian", "Quân", "Kích 3", "Người chơi" };
-                for (int i = 0; i < t.Length; i++) Cell(head, i, new TextBlock { Text = t[i], Style = Ui.S("Muted") });
+                for (int i = 0; i < t.Length; i++) Cell(head, i, new TextBlock { Text = Lang.T(t[i]), Style = Ui.S("Muted") });
                 root.Children.Add(head);
             }
             StackPanel rows = new StackPanel();
@@ -33,21 +33,21 @@ namespace DeCheLan
         static UIElement Link(SiteState hm, string me, Action<string> connect, Action<string> copy)
         {
             DockPanel d = new DockPanel();
-            TextBox link = new TextBox { Tag = "Dán link nhóm gửi", Width = 250, Height = 32, MaxLength = 500, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) };
-            Button b = new Button { Content = hm.On ? "Ngắt" : "Nối", Style = Ui.S(hm.On ? "BtnGhost" : "Btn"), Height = 32, Padding = new Thickness(14, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, IsEnabled = me != null };
-            b.ToolTip = hm.On ? "Không gửi trận tới " + hm.Host + " nữa" : "Gửi mã, tên của bạn và các trận 4v4 (tên người chơi, kill, dân, giờ lên đời) tới trang của link này";
+            TextBox link = new TextBox { Tag = Lang.T("Dán link nhóm gửi"), Width = 250, Height = 32, MaxLength = 500, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) };
+            Button b = new Button { Content = Lang.T(hm.On ? "Ngắt" : "Nối"), Style = Ui.S(hm.On ? "BtnGhost" : "Btn"), Height = 32, Padding = new Thickness(14, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, IsEnabled = me != null };
+            b.ToolTip = Lang.T(hm.On ? "Không gửi trận tới " + hm.Host + " nữa" : "Gửi mã, tên của bạn và các trận 4v4 (tên người chơi, kill, dân, giờ lên đời) tới trang của link này");
             b.Click += delegate { connect(hm.On ? null : link.Text); };
             link.KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e) { if (e.Key == System.Windows.Input.Key.Enter) { connect(link.Text); e.Handled = true; } };
             DockPanel.SetDock(b, Dock.Right); d.Children.Add(b);
             if (!hm.On && me != null) { DockPanel.SetDock(link, Dock.Right); d.Children.Add(link); }
             StackPanel t = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            t.Children.Add(new TextBlock { Text = hm.Text ?? (hm.On ? "Đang nối…" : "Nhóm có trang tính C riêng thì dán link vào đây, trận 4v4 sẽ tự gửi lên trang đó."), Style = Ui.S("Body"), TextWrapping = TextWrapping.Wrap });
+            t.Children.Add(new TextBlock { Text = Lang.T(hm.Text ?? (hm.On ? "Đang nối…" : "Nhóm có trang tính C riêng thì dán link vào đây, trận 4v4 sẽ tự gửi lên trang đó.")), Style = Ui.S("Body"), TextWrapping = TextWrapping.Wrap });
             StackPanel code = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
-            code.Children.Add(new TextBlock { Text = "Mã người chơi của bạn: " + (me ?? "chưa có"), Style = Ui.S("Muted"), VerticalAlignment = VerticalAlignment.Center });
+            code.Children.Add(new TextBlock { Text = Lang.T("Mã người chơi của bạn: " + (me ?? "chưa có")), Style = Ui.S("Muted"), VerticalAlignment = VerticalAlignment.Center });
             if (me != null)
             {
-                Button c = new Button { Content = "Chép", Style = Ui.S("BtnGhost"), Height = 22, Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(6, 0, 0, 0), FontSize = 12 };
-                c.Click += delegate { copy(me); c.Content = "Đã chép"; };
+                Button c = new Button { Content = Lang.T("Chép"), Style = Ui.S("BtnGhost"), Height = 22, Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(6, 0, 0, 0), FontSize = 12 };
+                c.Click += delegate { copy(me); c.Content = Lang.T("Đã chép"); };
                 code.Children.Add(c);
             }
             t.Children.Add(code); d.Children.Add(t);
@@ -59,7 +59,7 @@ namespace DeCheLan
             Grid g = Columns(new Thickness(12, 7, 12, 7));
             PlayerStats own = m.Players.Find(delegate(PlayerStats p) { return p.Id != null && p.Id == me; });
             int? click = own == null ? null : StatsRules.ClickMs(own, 3);
-            Cell(g, 0, new TextBlock { Text = Ui.When(m.TakenUtc, now), Style = Ui.S("Small"), VerticalAlignment = VerticalAlignment.Center });
+            Cell(g, 0, new TextBlock { Text = Lang.T(Ui.When(m.TakenUtc, now)), Style = Ui.S("Small"), VerticalAlignment = VerticalAlignment.Center });
             Cell(g, 1, new TextBlock { Text = Ui.Clock(m.TimeMs), Style = Ui.S("Body"), VerticalAlignment = VerticalAlignment.Center });
             TextBlock t = new TextBlock { Style = Ui.S("Body"), TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             string all = "";
@@ -69,7 +69,7 @@ namespace DeCheLan
                 bool won = sides[i][0].Result == 1;
                 all += (i > 0 ? "  vs  " : "") + StatsRules.NamesOf(sides[i]);
                 if (i > 0) t.Inlines.Add(new Run("   vs   ") { Foreground = Ui.B("Ink3") });
-                t.Inlines.Add(new Run(StatsRules.NamesOf(sides[i]) + (won ? " (thắng)" : "")) { FontWeight = won ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Ui.B(won ? "Bronze" : "Ink2") });
+                t.Inlines.Add(new Run(StatsRules.NamesOf(sides[i]) + (won ? Lang.T(" (thắng)") : "")) { FontWeight = won ? FontWeights.SemiBold : FontWeights.Normal, Foreground = Ui.B(won ? "Bronze" : "Ink2") });
             }
             Cell(g, 2, new TextBlock { Text = (own == null ? null : StatsRules.CivName(own.Civ)) ?? "–", Style = Ui.S("Body"), VerticalAlignment = VerticalAlignment.Center });
             Cell(g, 3, new TextBlock { Text = click == null ? "–" : Ui.Clock(click.Value), Style = Ui.S("Body"), VerticalAlignment = VerticalAlignment.Center });

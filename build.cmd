@@ -84,7 +84,7 @@ for %%R in (System.dll System.Core.dll System.Xml.dll System.Xaml.dll System.Dra
   >>"%RSP%" echo /r:"%FW%\%%R"
 )
 set /a NRES=0
-for %%D in (src\ui\res src\vlan\res) do if exist %%D for %%F in (%%D\*) do (
+for %%D in (src\ui\res src\vlan\res src\lang) do if exist %%D for %%F in (%%D\*) do (
   >>"%RSP%" echo /resource:"%%F",%%~nxF
   set /a NRES+=1
 )

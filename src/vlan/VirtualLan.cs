@@ -75,6 +75,7 @@ namespace DeCheLan
                     _moving = true; _moveUtc = DateTime.UtcNow; _settling = false; _moveLeaves = !_own && Joined().Exists(delegate(string j) { return j != id; });
                     VlanPhase p = _state.Phase;                             // seen at once, the first look at the service can take a minute
                     if (p == VlanPhase.Ready || p == VlanPhase.Connecting || p == VlanPhase.NoGroup || p == VlanPhase.Failed || p == VlanPhase.ServiceDown) now = Steps(new VlanState { Phase = VlanPhase.Connecting, GroupCode = code, Product = _state.Product });
+                    else if (p == VlanPhase.Unknown) now = new VlanState { GroupCode = code, Product = _state.Product };         // so that the window can say which group it opens again
                 }
                 if (code == null) _moving = false;
                 if (other) _hasAddress = false;                             // also when the card is still there from before: the others have to hear of the address again

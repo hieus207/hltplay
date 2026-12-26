@@ -99,6 +99,7 @@ namespace DeCheLan
 #if !RELEASE
                     case "shots":
                         if (string.IsNullOrEmpty(modeArg)) { Console.Error.WriteLine("--shots cần tên thư mục"); return 2; }
+                        Lang.Set(Environment.GetEnvironmentVariable("DCL_LANG") ?? "vi");
                         UiHost.RenderScenes(modeArg);
                         return 0;
 #endif
@@ -121,8 +122,8 @@ namespace DeCheLan
         static void Fatal(Exception e)
         {
             try { if (_log != null) _log.Write("FATAL " + e); } catch { }
-            string text = "HLTPlay gặp lỗi và phải dừng: " + (e == null ? "không rõ" : e.Message)
-                + "\n\nHãy mở lại chương trình. Nếu vẫn lỗi, gửi file nhật ký này cho người cài:\n" + (_log == null ? "" : _log.FilePath);
+            string text = Lang.T("HLTPlay gặp lỗi và phải dừng: " + (e == null ? "không rõ" : e.Message)
+                + "\n\nHãy mở lại chương trình. Nếu vẫn lỗi, gửi file nhật ký này cho người cài:\n" + (_log == null ? "" : _log.FilePath));
             if (_window) { try { MessageBoxW(IntPtr.Zero, text, "HLTPlay", 0x10); } catch { } }
             else { try { Console.Error.WriteLine(text); } catch { } }
         }
@@ -149,8 +150,27 @@ namespace DeCheLan
             return rooms;
         }
 
+        /// <summary>The first start decides by the country of the Internet address, and without an answer by the language of Windows.
+        /// Who used the program before it had languages stays with Vietnamese.</summary>
+        static void Language(ISettingsStore settings)
+        {
+            try
+            {
+                Settings s = settings.Load();
+                if (s.Language == null)
+                {
+                    s.Language = !string.IsNullOrEmpty(s.Nickname) ? "vi" : Lang.ByAddress(2500, _log.Write) ?? Lang.ByWindows();
+                    settings.Save(s);
+                }
+                Lang.Set(s.Language);
+                _log.Write("language: " + Lang.Code);
+            }
+            catch (Exception e) { _log.Write("language: " + e.Message); }
+        }
+
         static int RunClient(bool headless, ISettingsStore settings, string profileDir, string logDir, string tag, string desktop, int port)
         {
+            if (!headless) Language(settings);
             // one client per profile: two would fight over the settings and the saves
             bool mine;
             string own = CoreUtil.Sha1Hex(Encoding.UTF8.GetBytes(profileDir.ToLowerInvariant())).Substring(0, 16), show = "DeCheLAN-show-" + own;
@@ -164,7 +184,7 @@ namespace DeCheLan
             if (!mine)
             {
                 string text = "HLTPlay đang mở sẵn rồi. Hãy dùng cửa sổ đang mở (xem trên thanh tác vụ).";
-                if (headless) Console.Error.WriteLine(text); else MessageBoxW(IntPtr.Zero, text, "HLTPlay", 0x40);
+                if (headless) Console.Error.WriteLine(text); else MessageBoxW(IntPtr.Zero, Lang.T(text), "HLTPlay", 0x40);
                 return 3;
             }
             try

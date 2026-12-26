@@ -12,7 +12,7 @@ using System.Threading;
 
 namespace DeCheLan
 {
-    public sealed partial class AppController : IApp, IAppVlan, IAppUpdate, IAppTray, IDisposable
+    public sealed partial class AppController : IApp, IAppVlan, IAppUpdate, IAppTray, IAppLanguage, IDisposable
     {
         // ------------------------------------------------------------------ services
         readonly IRoomService _rooms;
@@ -502,6 +502,7 @@ namespace DeCheLan
         // ------------------------------------------------------------------ the icon next to the clock
         const int HiddenBeforeTidyMs = 60000;
         DateTime? _hiddenAt; bool _tidied;
+        public void SetLanguage(string code) { Post(delegate { _set.Language = code; SaveSettings(); _dirty = true; }); }
         public void SetCloseQuits(bool quits) { Post(delegate { _set.CloseQuits = quits; SaveSettings(); _dirty = true; }); }
         public void TrayTold() { Post(delegate { _set.TrayTold = true; SaveSettings(); }); }
         public void WindowHidden(bool hidden) { Post(delegate { _hiddenAt = hidden ? (DateTime?)_clock.UtcNow : null; }); }

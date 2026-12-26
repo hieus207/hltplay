@@ -57,7 +57,7 @@ namespace DeCheLan
                 Ui.Log("LỖI không mở được cửa sổ: " + e);
                 try
                 {
-                    MessageBox.Show("HLTPlay không mở được cửa sổ: " + e.Message + "\n\nHãy tải lại bản đầy đủ. Nếu vẫn lỗi, gửi file nhật ký cho người cài.",
+                    MessageBox.Show(Lang.T("HLTPlay không mở được cửa sổ: " + e.Message + "\n\nHãy tải lại bản đầy đủ. Nếu vẫn lỗi, gửi file nhật ký cho người cài."),
                         "HLTPlay", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 catch { }
@@ -131,7 +131,7 @@ namespace DeCheLan
             Layout(view.Root, width, height);
             if (app.ClickText != null)
             {
-                ButtonBase b = FindButton(view.Root, app.ClickText);
+                ButtonBase b = FindButton(view.Root, app.ClickText) ?? FindButton(view.Root, Lang.T(app.ClickText));
                 if (b != null) b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 view.Render(app.State);
             }
@@ -177,7 +177,7 @@ namespace DeCheLan
     /// <summary>The window: own title bar, shows AppState, calls IApp. Events of the app come from any thread and are brought to the window's thread.</summary>
     internal sealed class MainWindow : Window
     {
-        public readonly MainView View;
+        public MainView View;
         readonly IApp _app;
         readonly Border _frame;
         int _pending;
@@ -208,17 +208,11 @@ namespace DeCheLan
             chrome.UseAeroCaptionButtons = false;
             WindowChrome.SetWindowChrome(this, chrome);
 
-            View = new MainView(app, true);
-            foreach (UIElement e in View.TitleBarButtons()) WindowChrome.SetIsHitTestVisibleInChrome(e, true);
             _frame = new Border();
             _frame.BorderBrush = Ui.B("Line2");
             _frame.BorderThickness = new Thickness(1);
-            _frame.Child = View.Root;
             Content = _frame;
-
-            View.MinBtn.Click += delegate { WindowState = WindowState.Minimized; };
-            View.MaxBtn.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; };
-            View.CloseBtn.Click += delegate { Close(); };
+            MakeView();
             StateChanged += delegate { OnWindowState(); };
             Loaded += delegate { Render(); };
             _tray = new Tray(ShowUp, Quit);
@@ -236,6 +230,21 @@ namespace DeCheLan
             if (up != null) up.ExitWanted += delegate { Dispatcher.BeginInvoke(new Action(delegate { _closeConfirmed = true; Close(); })); };
             Render();
         }
+
+        /// <summary>The inside of the window, at the start and again when the language changes.</summary>
+        void MakeView()
+        {
+            if (View != null) View.Stop();
+            View = new MainView(_app, true);
+            foreach (UIElement e in View.TitleBarButtons()) WindowChrome.SetIsHitTestVisibleInChrome(e, true);
+            View.MinBtn.Click += delegate { WindowState = WindowState.Minimized; };
+            View.MaxBtn.Click += delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; };
+            View.CloseBtn.Click += delegate { Close(); };
+            View.SetMaximized(WindowState == WindowState.Maximized);
+            _frame.Child = View.Root;
+        }
+
+        string _language;
 
         // ------------------------------------------------------------------ the icon next to the clock
         readonly Tray _tray; bool _quit;
@@ -325,6 +334,16 @@ namespace DeCheLan
             try { s = _app.State; }
             catch (Exception e) { Ui.Log("LỖI đọc trạng thái: " + e); return; }
             if (s == null) return;
+            string lang = s.Settings == null ? null : s.Settings.Language;
+            if (lang != null && lang != _language)
+            {
+                _language = lang;
+                if (lang != Lang.Code)
+                {
+                    Lang.Set(lang); Ui.Log("ngôn ngữ: " + Lang.Code);
+                    MakeView(); _tray.Menu(); View.Render(s); _linkQuestions = View.LinkQuestions;
+                }
+            }
             View.Render(s);
             bool hides = s.Settings == null || !s.Settings.CloseQuits; _tray.Visible = hides || !IsVisible && IsLoaded;
             GamePhase g = s.Game != null ? s.Game.Phase : GamePhase.None;

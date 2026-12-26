@@ -248,3 +248,10 @@ The id of the session is a hash of the session name, so every PC knows it; addre
 - The X hides the window (`Tray.cs`, `MainWindow.ToTray`), the client stays in group and room. `Settings.CloseQuits` (setup page, "Khi bấm X") ends the program instead. Left click opens, right click "Mở HLTPlay" / "Thoát hẳn".
 - A second start of the exe calls the window of the first (`ShowSignal`, one event per profile). 0.3.5 and older do not listen, then there is the message box as before.
 - `SettingsStore` writes every field by hand; `SetupTests` sets all fields and compares, so a new field cannot be forgotten.
+
+## Languages (0.3.7)
+- The program builds every sentence in Vietnamese, also those that go over the network; `Lang.T` (src/Lang.cs) translates at the moment of showing. So the players of a room can use different languages, and older versions still understand the newer ones. Names, codes and the chat of the players are never translated.
+- `src/lang/vi.json`, `src/lang/en.json`: left the sentence of the program with `{0}` for what is put in, right what is shown; `""` = not translated, shown in Vietnamese. `[0:match|matches]` = the first word when `{0}` is 1. A new file (for example `de.json` with its `"_name"`) is a new language in the settings, nothing else to change.
+- After changing or adding a sentence in the source: `py tests/lang/check.py --add`, then fill in the empty ones. Without `--add` it only reports. The core test translates every sentence that comes up while it runs and fails when Vietnamese words are left.
+- First start: Vietnamese in Vietnam, else English, by the country in the answer of `https://www.cloudflare.com/cdn-cgi/trace` (one request, at most 3 s; without an answer the language and clock of Windows decide). Who has a name in his settings already stays with Vietnamese. After that `Settings.Language` is used.
+- Changing the language makes a new `MainView` inside the same window.

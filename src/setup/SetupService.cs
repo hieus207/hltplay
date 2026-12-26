@@ -381,12 +381,12 @@ namespace DeCheLan
             }
             if (missing.Count == 0 && blocked.Count == 0)
                 return Item("firewall", CheckLevel.Ok, "Tường lửa đã cho phép", "Tường lửa Windows đã cho chương trình và game nhận kết nối." + (others != null ? " Máy còn có tường lửa khác (" + others + "): nếu bạn bè không vào được phòng, hãy cho phép cả ở đó." : ""), false);
-            var sb = new StringBuilder("Tường lửa Windows ");
-            if (blocked.Count > 0) sb.Append("đang chặn ").Append(string.Join(", ", blocked.ToArray()));
-            if (missing.Count > 0) sb.Append(blocked.Count > 0 ? " và " : "").Append("chưa cho phép ").Append(string.Join(", ", missing.ToArray()));
-            sb.Append(" nhận kết nối nên bạn bè có thể không vào được phòng của bạn. Không bắt buộc. Muốn cho phép thì bấm nút dưới đây (Windows hỏi quyền quản trị một lần).");
-            if (others != null) sb.Append(" Máy còn có tường lửa khác (").Append(others).Append("), có thể phải cho phép cả ở đó.");
-            return FirewallHint(blocked.Count > 0 ? "Tường lửa đang chặn" : "Tường lửa chưa cho phép", sb.ToString(), "firewall-allow");
+            string stops = string.Join(", ", blocked.ToArray()), lacks = string.Join(", ", missing.ToArray());
+            string say = blocked.Count > 0 && missing.Count > 0 ? "Tường lửa Windows đang chặn " + stops + " và chưa cho phép " + lacks + " nhận kết nối"
+                : blocked.Count > 0 ? "Tường lửa Windows đang chặn " + stops + " nhận kết nối" : "Tường lửa Windows chưa cho phép " + lacks + " nhận kết nối";
+            say += " nên bạn bè có thể không vào được phòng của bạn. Không bắt buộc. Muốn cho phép thì bấm nút dưới đây (Windows hỏi quyền quản trị một lần).";
+            if (others != null) say += " Máy còn có tường lửa khác (" + others + "), có thể phải cho phép cả ở đó.";
+            return FirewallHint(blocked.Count > 0 ? "Tường lửa đang chặn" : "Tường lửa chưa cho phép", say, "firewall-allow");
         }
 
         /// <summary>A recommendation with its own button; "Sửa giúp tôi" leaves the firewall alone.</summary>

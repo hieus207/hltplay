@@ -141,7 +141,7 @@ namespace DeCheLan
             LinkPair w = l[0]; string say = "Mạng yếu: " + Text(w) + (l.Count > 1 ? " (và " + (l.Count - 1) + " cặp nữa)" : "") + ".", a = Short(w.A.Id), b = Short(w.B.Id);
             Detour d = Detour.Read(room.Via).Find(delegate(Detour x) { return (x.A == a && x.B == b) || (x.A == b && x.B == a); });
             if (d != null && d.State == Detour.Asked) return say + " Đang hỏi " + NameOf(room, d.C) + " cho nối nhờ.";
-            if (d != null && d.State == Detour.Agreed && w.Way != 'v') return say + " " + NameOf(room, d.C) + " đã đồng ý, đang chuyển đường.";
+            if (d != null && d.State == Detour.Agreed && w.Way != 'v') { string yes = NameOf(room, d.C) + " đã đồng ý, đang chuyển đường."; return say + " " + yes; }
             if (d != null && d.Open) return say + " Chủ phòng đang chọn người nối giúp.";
             string lack = d == null ? Lacks(w) : null; if (lack != null) return say + " Muốn nối nhờ người khác trong phòng thì " + lack + " vào Cài đặt bấm «Cài phần nối vòng».";
             return say + (w.Way == 'r' || w.Ms < 0 ? " Hai người này tắt VPN hoặc WARP, bật UPnP trên modem rồi vào lại phòng thì thường nối thẳng được." : " Cắm dây mạng thay WiFi, tắt tải file sẽ đỡ hơn.");
