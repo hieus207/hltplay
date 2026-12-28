@@ -22,8 +22,9 @@ namespace DeCheLan
 
         public event Action Changed;
 
-        public GameDriver(string workDir, string logFile)
+        public GameDriver(string workDir, string logFile, OwnDdraw ddraw)
         {
+            _ddraw = ddraw;
             _workDir = workDir;
             _log = new GameLog(logFile);
             try
@@ -93,6 +94,7 @@ namespace DeCheLan
         }
 
         volatile bool _walk;                            // the way straight into the lobby failed once: not again in this run
+        readonly OwnDdraw _ddraw;
         DisplayMode _worked = DisplayMode.Full, _wanted = DisplayMode.Full;     // how the last start succeeded
 
         string PidFile { get { return Path.Combine(_workDir, "game.pid"); } }
@@ -187,6 +189,7 @@ namespace DeCheLan
                     if (_reg != null) _reg.Release();
                     try { File.Delete(_d.PidFile); } catch (Exception) { }
                     if (_p != null) _p.Dispose();
+                    FreeDdraw();
 #if !RELEASE
                     if (_desk != IntPtr.Zero) GameNative.CloseDesktop(_desk);
 #endif
@@ -212,9 +215,9 @@ namespace DeCheLan
 
             void Publish(bool force)
             {
-                GameStatus st = new GameStatus { Phase = _phase, WorldTimeMs = _clock, LobbyPlayers = _lobby, WorldPlayer = _me, DropAtMs = _dropAt, Straight = _straight, Number = _number, Step = _step, Error = _error };
+                GameStatus st = new GameStatus { Phase = _phase, WorldTimeMs = _clock, LobbyPlayers = _lobby, WorldPlayer = _me, DropAtMs = _dropAt, Straight = _straight, Number = _number, SlowUps = _slowUps, Step = _step, Error = _error };
                 st.Saves.AddRange(_saves);
-                string sig = _phase + "|" + _step + "|" + _error + "|" + (_clock / 1000) + "|" + _lobby + "|" + _number + "|" + _me + "|" + _dropAt + "|" + _saves.Count + "|" + (_saves.Count > 0 ? _saves[_saves.Count - 1].WorldTimeMs : 0);
+                string sig = _phase + "|" + _step + "|" + _error + "|" + (_clock / 1000) + "|" + _lobby + "|" + _number + "|" + _slowUps + "|" + _me + "|" + _dropAt + "|" + _saves.Count + "|" + (_saves.Count > 0 ? _saves[_saves.Count - 1].WorldTimeMs : 0);
                 bool phaseChanged = _sig == null || !_sig.StartsWith(_phase + "|", StringComparison.Ordinal);
                 bool raise = force || phaseChanged || (sig != _sig && Now - _lastRaise >= 250);
                 if (raise) { _sig = sig; _lastRaise = Now; }
@@ -241,11 +244,16 @@ namespace DeCheLan
             }
 
             // ------------------------------------------------------------------------------------ start of the process
-            DisplayMode _show; string _box; bool _inSight;
+            DisplayMode _show; string _box; bool _inSight, _own;
+            bool Cnc { get { return O.Variant.HasCncDdraw || _own; } }      // _own: with the cnc-ddraw of HLTPlay, the DirectDraw of this Windows does not open the game
 
             /// <summary>Starts the game up to its main menu. When it ends by itself on the way, the next way to show it is tried: on some PCs the full screen does not open.</summary>
             void Open()
             {
+                _own = O.OwnDdraw && !O.Variant.HasCncDdraw && _d._ddraw != null;
+#if !RELEASE
+                if (_d._ddraw != null && !O.Variant.HasCncDdraw && Environment.GetEnvironmentVariable("DCL_OWNDDRAW") == O.PlayerName) _own = true;
+#endif
                 DisplayMode[] ways = O.Display == DisplayMode.Full ? new DisplayMode[] { DisplayMode.Full, DisplayMode.Borderless, DisplayMode.Window }
                                    : O.Display == DisplayMode.Borderless ? new DisplayMode[] { DisplayMode.Borderless, DisplayMode.Window } : new DisplayMode[] { DisplayMode.Window };
                 int first = 0;
@@ -253,13 +261,13 @@ namespace DeCheLan
                 for (int i = first; ; i++)
                 {
                     _show = ways[i]; _box = null; bool unseen = O.Quiet && !_inSight;
-                    try { StartGame(); Install(); _d._worked = _show; _d._wanted = O.Display; return; }
+                    try { StartGame(); Install(); if (_own) LogDdraw(); _d._worked = _show; _d._wanted = O.Display; return; }
                     catch (GameGoneException)
                     {
                         string code = _p.ExitCode.ToString("x");
                         _log.Write("game " + _p.Pid + " ended before its main menu: display " + _show + ", exit code " + code + ", message of the game: " + (_box ?? "none"));
                         if (_reg != null) _reg.Release();
-                        _reg = null; _p.Dispose(); _p = null;
+                        _reg = null; _p.Dispose(); _p = null; FreeDdraw();
                         if (unseen) { _inSight = true; i--; _log.Write("the same way once more, in sight"); continue; }      // maybe it is the hiding that this PC does not like
                         _inSight = false;
                         if (i + 1 >= ways.Length)
@@ -267,6 +275,17 @@ namespace DeCheLan
                     }
                 }
             }
+
+            FileStream _hold;                           // our ddraw.dll stays closed to others until the game has it
+
+            void LogDdraw()
+            {
+                StringBuilder path = new StringBuilder(600); IntPtr m = Ddraw();
+                _log.Write("ddraw.dll of the game: " + (m != IntPtr.Zero && GameNative.GetModuleFileNameExW(_p.Handle, m, path, path.Capacity) > 0 ? path.ToString() : "not found"));
+                FreeDdraw();
+            }
+
+            void FreeDdraw() { if (_hold != null) { _hold.Dispose(); _hold = null; } }
 
             void StartGame()
             {
@@ -299,7 +318,7 @@ namespace DeCheLan
                 }
                 Set(GamePhase.Starting, "Đang mở game…");
 
-                int width = GameRules.PickWidth(O.Variant.Widths, _show, O.Variant.HasCncDdraw, O.ScreenWidth, GameNative.GetSystemMetrics(0), GameNative.GetSystemMetrics(1));
+                int width = GameRules.PickWidth(O.Variant.Widths, _show, Cnc, O.ScreenWidth, GameNative.GetSystemMetrics(0), GameNative.GetSystemMetrics(1));
                 Dictionary<string, object> values = new Dictionary<string, object>();
                 if (width > 0) values[GameRules.RegWidth] = width;
                 values[GameRules.RegService] = GameRules.ServiceName();
@@ -311,7 +330,7 @@ namespace DeCheLan
 
                 Dictionary<string, string> env = new Dictionary<string, string>();
                 env["__COMPAT_LAYER"] = null; env["CNC_DDRAW_CONFIG_FILE"] = null;
-                if (O.Variant.HasCncDdraw)
+                if (Cnc)
                 {
                     string folderIni = Path.Combine(Dir, "ddraw.ini"), ini = Path.Combine(_d._workDir, "ddraw.ini");
                     File.WriteAllText(ini, GameFiles.DdrawIni(File.Exists(folderIni) ? File.ReadAllText(folderIni) : null, _show), new UTF8Encoding(false));
@@ -324,16 +343,22 @@ namespace DeCheLan
                 _quiet = O.Quiet && !_inSight;
                 if (!string.IsNullOrEmpty(O.DesktopName)) si.lpDesktop = "WinSta0\\" + O.DesktopName;
                 GameNative.PROCESS_INFORMATION pi;
+                FreeDdraw();
+                if (_own)
+                    try { _hold = _d._ddraw.Open(); }
+                    catch (Exception e) { _log.Write("cnc-ddraw: " + e.Message); throw new GameFailException("cnc-ddraw đã cài không còn đúng file ban đầu, có thể do phần mềm diệt virus, nên HLTPlay không mở game bằng nó. Vào Cài đặt bấm Gỡ cnc-ddraw rồi bấm Bắt đầu lại."); }
+                string own = _own ? _d._ddraw.Dir : null;
                 IntPtr block = GameNative.EnvironmentBlock(env);
                 try
                 {
                     StringBuilder cmd = new StringBuilder("\"" + O.Variant.ExePath + "\" " + GameRules.CommandLineArgs);
+                    if (own != null) { GameNative.SetDllDirectoryW(own); _log.Write("our own cnc-ddraw instead of the DirectDraw of Windows"); }      // the game takes this over: looked through before the folder of Windows
                     if (!GameNative.CreateProcessW(O.Variant.ExePath, cmd, IntPtr.Zero, IntPtr.Zero, false, 0x4 | 0x400, block, Dir, ref si, out pi))
                         throw new GameFailException("Không mở được game (lỗi Windows " + Marshal.GetLastWin32Error() + "). Kiểm tra lại thư mục game.");
                 }
-                finally { Marshal.FreeHGlobal(block); }
+                finally { Marshal.FreeHGlobal(block); if (own != null) GameNative.SetDllDirectoryW(null); }
                 GameNative.AllowSetForegroundWindow(pi.pid);
-                _p = new GameProc { Handle = pi.hProcess, Pid = pi.pid, ClickEaten = O.Variant.HasCncDdraw };
+                _p = new GameProc { Handle = pi.hProcess, Pid = pi.pid, ClickEaten = Cnc };
                 try
                 {
                     if (GameRules.KillGameWhenClientDies)
@@ -374,10 +399,10 @@ namespace DeCheLan
                             _p.Write(GameRules.CallShowWindow, call);
                             _outOfTaskbar = true;
                         }
-                        else { _quiet = O.Variant.HasCncDdraw; _log.Write((_quiet ? "start minimised" : "start in sight") + ": other bytes at " + GameRules.CallShowWindow.ToString("x")); }
+                        else { _quiet = Cnc; _log.Write((_quiet ? "start minimised" : "start in sight") + ": other bytes at " + GameRules.CallShowWindow.ToString("x")); }
                         if (_quiet && Same(GameRules.PlaySound, GameRules.PlaySoundBytes)) { _p.Write(GameRules.PlaySound + 3, GameRules.SoundOff); _soundOff = true; }
                     }
-                    if (_show == DisplayMode.Full && !O.Variant.HasCncDdraw)
+                    if (_show == DisplayMode.Full && !Cnc)
                     {
                         if (Same(GameRules.TextDc, GameRules.TextDcBytes))
                         {
@@ -390,7 +415,7 @@ namespace DeCheLan
                         else _log.Write("colours of the texts left alone: other bytes at " + GameRules.TextDc.ToString("x"));
                     }
                     _shortWait = false;
-                    if (_show == DisplayMode.Full && !O.Variant.HasCncDdraw)
+                    if (_show == DisplayMode.Full && !Cnc)
                     {
                         if (Same(GameRules.ListModes, GameRules.ListModesBytes)) _p.Write(GameRules.ListModes, new byte[] { 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 });
                         else _log.Write("list of the display modes left alone: other bytes at " + GameRules.ListModes.ToString("x"));
@@ -406,7 +431,7 @@ namespace DeCheLan
                         _p.Write(GameLobby.At, GameLobby.Jump(at));
                         _direct = at;
                     }
-                    if (!O.Variant.HasCncDdraw && O.Variant.HasWndmode && _show != DisplayMode.Full)
+                    if (!Cnc && O.Variant.HasWndmode && _show != DisplayMode.Full)
                     {
                         uint m = _p.Alloc(4096);
                         _p.Write(m, Encoding.Default.GetBytes(Path.Combine(Path.Combine(Dir, "data"), "wndmode.dll") + "\0"));
@@ -457,7 +482,7 @@ namespace DeCheLan
             /// <summary>Plain HD with wndmode has no borderless mode of its own: take the frame away and centre the window. To be looked at on a real screen.</summary>
             void Borderless()
             {
-                if (_show != DisplayMode.Borderless || O.Variant.HasCncDdraw || _p.Window == IntPtr.Zero || GameNative.IsIconic(_p.Window)) return;
+                if (_show != DisplayMode.Borderless || Cnc || _p.Window == IntPtr.Zero || GameNative.IsIconic(_p.Window)) return;
                 GameNative.RECT r;
                 if (!GameNative.GetClientRect(_p.Window, out r) || r.r <= 0 || (r.r == _bw && r.b == _bh)) return;
                 int style = GameNative.GetWindowLongA(_p.Window, -16);
@@ -588,7 +613,7 @@ namespace DeCheLan
                             : "Game không đi tiếp được ở màn hình \"" + scr + "\". Hãy đóng game và thử lại.");
                     _log.Write("screen [" + scr + "] -> keys " + string.Join(",", Array.ConvertAll(keys, delegate(int k) { return k.ToString("x"); })));
                     double[] at = scr == "Join Screen" ? GameRules.CreateButton : scr == "MP Startup Screen" ? GameRules.ServiceOk : null;
-                    if (same % 2 == 1 && at != null) { _log.Write("keys did nothing: click"); _p.Click(at[0], at[1]); }
+                    if (same % 2 == 1 && at != null && Answers()) { _log.Write("keys did nothing: click"); _p.Click(at[0], at[1]); }
                     else Keys(keys);
                     string after = WaitScreen(scr, null, GameRules.ScreenChangeMs);
                     if (scr == "Create Dialog" && after == "Join Screen") after = WaitScreen("Join Screen", null, GameRules.ScreenChangeMs);    // the lobby is being opened
@@ -617,8 +642,7 @@ namespace DeCheLan
                         for (long w = Now; _p.ScreenName() != "Main Menu" && Now - w < GameRules.StraightMs; ) Sleep(100);
                         Sleep(300);
                     }
-                    Menus();
-                    if (!JoinReq) Set(GamePhase.WaitingTurn, "Đợi tới lượt vào phòng trong game…");
+                    AgainThroughMenus();
                     t0 = Now;
                 }
                 while (!JoinReq && !ListReq) Turn(t0);
@@ -649,7 +673,10 @@ namespace DeCheLan
                     if (clicked) _p.Click(GameRules.JoinButton[0], GameRules.JoinButton[1]);
                     else Keys(GameNative.VK_TAB, GameNative.VK_TAB, GameNative.VK_RETURN);
                     string scr = WaitScreen(null, "MP Setup Screen", clicked ? GameRules.JoinLobbyMs : 5000);
-                    if (scr == "Join Screen" && !clicked) { _log.Write("keys did nothing: click on Join"); _p.Click(GameRules.JoinButton[0], GameRules.JoinButton[1]); scr = WaitScreen(null, "MP Setup Screen", GameRules.JoinLobbyMs); }
+                    // The Join button lies where the lobby has "I'm Ready": a click that comes while the game is already joining ticks it, and his number, team and civilisation are locked.
+                    // A game that is joining does not answer, or shows a box: wait for it.
+                    for (long w = Now; scr != "MP Setup Screen" && scr != "OKDialog" && scr != "Main Menu" && (scr != "Join Screen" || !Answers()) && Now - w < GameRules.JoinLobbyMs; ) scr = WaitScreen(null, "MP Setup Screen", 500);
+                    if (scr == "Join Screen" && !clicked && Answers() && _p.TopScreen() == "Join Screen") { _log.Write("keys did nothing: click on Join"); _p.Click(GameRules.JoinButton[0], GameRules.JoinButton[1]); scr = WaitScreen(null, "MP Setup Screen", GameRules.JoinLobbyMs); }
                     if (scr == "MP Setup Screen") return;
                     _log.Write("join attempt " + attempt + " ended at screen [" + scr + "]");
                     Reveal("joining did not work");
@@ -658,8 +685,24 @@ namespace DeCheLan
                     if (scr == "OKDialog") { _p.Key(GameNative.VK_RETURN); Sleep(500); }
                     _p.Key(GameNative.VK_ESCAPE);                                           // back one screen, then the walk leads here again (not proven yet)
                     WaitScreen("Join Screen", null, 3000);
-                    Menus();
+                    AgainThroughMenus();
                 }
+            }
+
+            /// <summary>The way in took a while: the host may have given the turn to somebody else (since 0.3.9), so it is asked for again. An older host says "join" again within 10 s.</summary>
+            void AgainThroughMenus()
+            {
+                Set(GamePhase.Menu, "Đang vào mục chơi mạng trong game…");
+                JoinReq = false; ListReq = true;
+                Menus();
+                Set(GamePhase.WaitingTurn, "Đợi tới lượt vào phòng trong game…");
+            }
+
+            /// <summary>The game takes messages at the moment; false = it is busy, a click would only reach what it shows next.</summary>
+            bool Answers()
+            {
+                IntPtr res;
+                return GameNative.SendMessageTimeoutA(_p.Window, 0, IntPtr.Zero, "", 2, 400, out res) != IntPtr.Zero;
             }
 
             void Turn(long since)
@@ -692,8 +735,9 @@ namespace DeCheLan
                     if (_p.U32(_y.Steps) > 0) return;
                     string scr = _p.TopScreen();
                     if (scr != lastScr) { _log.Write("lobby: screen [" + scr + "]"); lastScr = scr; }
-                    _lobby = Humans(_p.PlayerKinds());
-                    if (FrontReq) Front();
+                    int[] kinds = _p.PlayerKinds(); int was = _lobby; _lobby = Humans(kinds);
+                    if (was != _lobby) _log.Write("lobby: rows " + string.Join(" ", Array.ConvertAll(kinds, delegate(int k) { return k.ToString(); }), 1, Math.Max(0, kinds.Length - 1)));
+                    if (FrontReq) Front(); else FollowFront();
                     if (scr == "MP Setup Screen")
                     {
                         menuSince = loadSince = -1;
@@ -719,6 +763,7 @@ namespace DeCheLan
                         menuSince = loadSince = -1;             // he looks at the settings, the lobby is still there behind it
                         if (_phase != GamePhase.InLobby) Set(GamePhase.InLobby, "Đang ở phòng trong game");
                     }
+                    else if (scr == "OKDialog" && O.LoadFile == null) { menuSince = loadSince = -1; }      // new match: he sees the lobby and does everything himself
                     else if (scr == "OKDialog")
                     {
                         _log.Write("lobby: message box of the game closed with Enter");
@@ -863,21 +908,37 @@ namespace DeCheLan
                     _p.Write(GameRules.OldSettings + 6, call);
                 }
                 else _log.Write("settings of the last room left alone: other bytes at " + GameRules.OldSettings.ToString("x"));
+                if (!O.CreatesSession || O.Rows.Count == 0) return;
+                if (Same(GameRules.FreeRow, GameRules.FreeRowBytes))
+                {
+                    byte[] code = GameCode.RowByName(0, GameRules.FreeRow + 21, O.Rows); uint at = _p.Alloc(code.Length); byte[] call = { 0xE8, 0, 0, 0, 0, 0x90 };
+                    _p.Write(at, GameCode.RowByName(at, GameRules.FreeRow + 21, O.Rows));
+                    BitConverter.GetBytes(at - (GameRules.FreeRow + 5)).CopyTo(call, 1);
+                    _p.Write(GameRules.FreeRow, call);
+                    _log.Write("rows of the lobby: " + string.Join(", ", O.Rows.ConvertAll(delegate(KeyValuePair<int, string> r) { return r.Key + " " + r.Value; }).ToArray()));
+                }
+                else _log.Write("rows of the lobby left to the game: other bytes at " + GameRules.FreeRow.ToString("x"));
             }
 
             bool _shortWait;
+
+            /// <summary>The ddraw.dll that the game has loaded, zero when there is none (yet).</summary>
+            IntPtr Ddraw()
+            {
+                IntPtr[] mods = new IntPtr[256]; int need; StringBuilder name = new StringBuilder(260);
+                if (!GameNative.EnumProcessModules(_p.Handle, mods, mods.Length * IntPtr.Size, out need)) return IntPtr.Zero;
+                for (int i = 0; i < Math.Min(mods.Length, need / IntPtr.Size); i++)
+                    if (GameNative.GetModuleBaseNameW(_p.Handle, mods[i], name, 260) > 0 && string.Equals(name.ToString(), "ddraw.dll", StringComparison.OrdinalIgnoreCase)) return mods[i];
+                return IntPtr.Zero;
+            }
 
             /// <summary>The game is as large as the screen: Windows' DirectDraw has nothing to wait for, see GameRules.DdrawWait. Only in the memory of this game; without the known bytes nothing is changed.</summary>
             void ShortWait()
             {
                 try
                 {
-                    IntPtr[] mods = new IntPtr[256]; int need;
-                    if (!GameNative.EnumProcessModules(_p.Handle, mods, mods.Length * IntPtr.Size, out need)) return;       // too early
-                    uint lib = 0; StringBuilder name = new StringBuilder(260);
-                    for (int i = 0; i < Math.Min(mods.Length, need / IntPtr.Size) && lib == 0; i++)
-                        if (GameNative.GetModuleBaseNameW(_p.Handle, mods[i], name, 260) > 0 && string.Equals(name.ToString(), "ddraw.dll", StringComparison.OrdinalIgnoreCase)) lib = (uint)(int)mods[i];
-                    if (lib == 0) return;
+                    uint lib = (uint)(int)Ddraw();
+                    if (lib == 0) return;       // too early
                     _shortWait = false;
                     uint pe = lib + _p.U32(lib + 0x3c), sec = pe + 24 + (uint)_p.I16(pe + 20);       // first section = the code
                     byte[] code = _p.TryRead(lib + _p.U32(sec + 12), (int)Math.Min(_p.U32(sec + 8), 4u << 20)), want = GameRules.DdrawWait;
@@ -900,7 +961,7 @@ namespace DeCheLan
             /// <summary>An unseen full screen game that loses the front costs 6 to 8 seconds: Windows minimises it and sets the screen up twice more. So it gets the front back from our own window; who else took it is only written down.</summary>
             void HoldFront()
             {
-                if (!_quiet || _p == null || _uncloak == 0 || _show != DisplayMode.Full || O.Variant.HasCncDdraw || !string.IsNullOrEmpty(O.DesktopName)) return;
+                if (!_quiet || _p == null || _uncloak == 0 || _show != DisplayMode.Full || Cnc || !string.IsNullOrEmpty(O.DesktopName)) return;
                 IntPtr f = GameNative.GetForegroundWindow(); int pid = 0;
                 if (f != IntPtr.Zero) GameNative.GetWindowThreadProcessId(f, out pid);
                 bool own = pid == Process.GetCurrentProcess().Id;
@@ -922,7 +983,7 @@ namespace DeCheLan
                 if (_uncloak != 0 && _p.Window != IntPtr.Zero)
                 {
                     // still unseen: make it active, so that it draws the screen it stands at. Until now it drew nothing, the picture is an old one
-                    bool real = string.IsNullOrEmpty(O.DesktopName), full = real && _show == DisplayMode.Full && !O.Variant.HasCncDdraw;
+                    bool real = string.IsNullOrEmpty(O.DesktopName), full = real && _show == DisplayMode.Full && !Cnc;
                     long t = Now, busy = 0; IntPtr res;
                     bool small = GameNative.IsIconic(_p.Window), was = !small && GameNative.GetForegroundWindow() == _p.Window;       // in front all the time: the screen is set up already, no long wait
                     if (small) GameNative.ShowWindowAsync(_p.Window, 9);               // Windows minimises a full screen game that loses the front: open it now, while nobody sees it
@@ -942,8 +1003,34 @@ namespace DeCheLan
                 if (_soundOff) { _soundOff = false; _p.Write(GameRules.PlaySound + 3, GameRules.SoundOn); }
                 if (_p.Window == IntPtr.Zero) return;
                 InTaskbar();
-                if (GameNative.IsIconic(_p.Window)) GameNative.ShowWindow(_p.Window, 9);
+                bool min = GameNative.IsIconic(_p.Window);
+                if (min) GameNative.ShowWindowAsync(_p.Window, 9);
                 if (!string.IsNullOrEmpty(O.DesktopName)) return;
+                GameNative.SetForegroundWindow(_p.Window);
+                if (_frontAsked >= 0) return;               // asked for again: the first one is still being followed
+                _frontAsked = Now; _frontNext = Now + GameRules.FrontAgainMs; _frontWas = min;
+            }
+
+            long _frontAsked = -1, _frontNext; bool _frontWas; int _slowUps;
+
+            /// <summary>A minimised full screen game stands still for some seconds while its screen is set up. Who clicks HLTPlay again meanwhile takes the front from it, and Windows minimises it once more.
+            /// So the game gets the front back from our own window until it is there. Another program in front is left alone.</summary>
+            void FollowFront()
+            {
+                if (_frontAsked < 0 || _p.Window == IntPtr.Zero) return;
+                IntPtr f = GameNative.GetForegroundWindow(); int pid = 0; bool min = GameNative.IsIconic(_p.Window);
+                if (f != IntPtr.Zero) GameNative.GetWindowThreadProcessId(f, out pid);
+                bool there = f == _p.Window && !min && Answers();
+                if (there || Now - _frontAsked > GameRules.FrontLimitMs)
+                {
+                    _log.Write((there ? "game in front after " : "game NOT in front after ") + (Now - _frontAsked) + " ms" + (_frontWas ? ", was minimised" : "") + (min ? ", is minimised" : ""));
+                    // another program in front at the end: the player went there himself
+                    if (Now - _frontAsked >= GameRules.SlowFrontMs && (there || f == IntPtr.Zero || pid == _p.Pid || pid == Process.GetCurrentProcess().Id)) _slowUps++;
+                    _frontAsked = -1; return;
+                }
+                if (Now < _frontNext || (f != IntPtr.Zero && pid != Process.GetCurrentProcess().Id && pid != _p.Pid) || !Answers()) return;
+                _frontNext = Now + GameRules.FrontAgainMs;
+                if (min) GameNative.ShowWindowAsync(_p.Window, 9);
                 GameNative.SetForegroundWindow(_p.Window);
             }
 
@@ -1114,7 +1201,7 @@ namespace DeCheLan
                         { nextHold = Now + GameRules.HoldRepeatMs; _p.Key(GameNative.VK_F3); _log.Write("hold: F3 at " + _clock); }
                     }
                     else { SaveReq = false; PauseReq = 0; }
-                    if (FrontReq) Front();
+                    if (FrontReq) Front(); else FollowFront();
                     if (!GameNative.IsIconic(_p.Window)) Borderless();
                     Publish(false);
                     Sleep(250);

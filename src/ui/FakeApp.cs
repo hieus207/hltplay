@@ -7,7 +7,7 @@ using System.Threading;
 
 namespace DeCheLan
 {
-    internal sealed class FakeApp : IApp, IAppVlan, IAppUpdate, IAppHistory, IAppLinks, IAppPeople, IAppTray, IAppLanguage
+    internal sealed class FakeApp : IApp, IAppVlan, IAppUpdate, IAppHistory, IAppLinks, IAppPeople, IAppTray, IAppLanguage, IAppHelp
     {
         public string PlayerId { get { return "7c1f0a94be2d4d0b9f3e65a1c8d27e40"; } }
         public void ConnectSite(string link) { bool on = link != null; Set(delegate(AppState s) { s.Site = new SiteState { On = on, Linked = on, Host = "c.example.com", Text = on ? "Đã nối c.example.com. Trận 4v4 tự gửi khi kết thúc." : null }; }); }
@@ -25,7 +25,7 @@ namespace DeCheLan
             "room-new-host", "room-new-guest", "room-load-host", "room-load-guest", "room-problems",
             "room-preparing", "room-lobby", "room-playing", "room-paused-load",
             "room-interrupted-host", "room-interrupted-guest", "room-leave-question",
-            "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-4", "net-map-2", "net-map-1",
+            "help-cnc", "help-xarena", "help-slow", "setup-ddraw", "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-4", "net-map-2", "net-map-1",
             "stats-8", "stats-hover", "stats-2", "history", "history-empty"
         };
 
@@ -301,6 +301,8 @@ namespace DeCheLan
                     NoVlanNet(Vlan(VlanPhase.NotInstalled, null, null, null));
                     _s.Setup = Report(false, false);
                     break;
+                case "setup-ddraw":
+                    _s.Settings.UseDdraw = true; goto case "setup-ok";
                 case "setup-ok":
                     _s.PathMissing = true;
                     _s.Page = Page.Setup;
@@ -308,6 +310,8 @@ namespace DeCheLan
 
                 case "invite-ask":
                     _s.People = Others(); _s.InviteAsk = new RoomInvite { Key = "k", FromId = "p1", FromName = "Tùng", RoomName = "Phòng của Tùng", Players = 3 }; break;
+                case "help-cnc": case "help-xarena": case "help-slow":
+                    _s.HelpAsk = GameHelp.Question(name == "help-cnc" ? "cnc" : name == "help-xarena" ? "xarena" : "borderless"); goto case "home-rooms";
                 case "home-rooms":
                 case "nhom-ready":
                     _s.AllNets = true; Crowded = name == "home-rooms"; Scaled = name == "home-rooms"; _s.People = Others();
@@ -574,6 +578,8 @@ namespace DeCheLan
         public void Invite(string id) { Set(delegate(AppState s) { List<Person> l = CoreUtil.Copy(s.People); foreach (Person p in l) if (p.Id == id) p.Invite = "got"; s.People = l; }); }
         public void AnswerInvite(string key, bool yes) { Set(delegate(AppState s) { s.InviteAsk = null; }); }
         public void InstallPath() { Set(delegate(AppState s) { s.PathMissing = false; }); }
+        public void AnswerHelp(string key, bool yes) { Set(delegate(AppState s) { s.HelpAsk = null; }); }
+        public void RemoveDdraw() { Say("Bản thử giao diện: không có gì để gỡ.", CheckLevel.Warn); }
         public void AnswerDetour(string key, bool yes) { Set(delegate(AppState s) { s.DetourAsk = null; }); }
         public void SetDetour(string a, string b, string over)
         {

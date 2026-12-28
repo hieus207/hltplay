@@ -93,6 +93,7 @@ namespace DeCheLan
             };
             _modeFull.Checked += delegate { if (!_updating) _view.Do("SetDisplay full", delegate { _app.SetDisplay(DisplayMode.Full); }); };
             _modeWindow.Checked += delegate { if (!_updating) _view.Do("SetDisplay cửa sổ", delegate { _app.SetDisplay(DisplayMode.Window); }); };
+            Ui.Find<Button>(Root, "DdrawRemove").Click += delegate { IAppHelp h = _app as IAppHelp; if (h != null) _view.Do("RemoveDdraw", delegate { h.RemoveDdraw(); }); };
             _modeBorderless.Checked += delegate { if (!_updating) _view.Do("SetDisplay không viền", delegate { _app.SetDisplay(DisplayMode.Borderless); }); };
             ComboBox lang = Ui.Find<ComboBox>(Root, "Language");
             foreach (KeyValuePair<string, string> l in Lang.All()) lang.Items.Add(new ComboBoxItem { Uid = l.Key, Content = l.Value, IsSelected = l.Key == Lang.Code });
@@ -243,6 +244,8 @@ namespace DeCheLan
                     : st.Display == DisplayMode.Window
                     ? "Game chạy trong một cửa sổ, dễ chuyển qua lại với HLTPlay và Zalo."
                     : "Game phủ kín màn hình nhưng vẫn chuyển cửa sổ nhanh bằng Alt+Tab.");
+
+                Ui.Show(Ui.Find<DockPanel>(Root, "DdrawRow"), st.UseDdraw);
 
                 UpdateChecks(s);
                 UpdateVlan(s);

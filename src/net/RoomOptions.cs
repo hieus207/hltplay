@@ -45,6 +45,7 @@ namespace DeCheLan
 
         public bool SystemChat = true;                  // room host writes "… đã vào phòng" lines into the chat
         public List<string> ProbeAddresses = new List<string>();    // "ip" or "ip:port": asked directly in addition to the broadcast (Tailscale)
+        public string KnownFile;                        // the addresses of everybody ever met, asked directly too: the group network of ZeroTier carries no broadcast. null = not kept
 
         public int ProtocolVersion = 0;                 // tests only: 0 = the real version
         public int MinProtocolVersion = 0;              // tests only

@@ -111,6 +111,9 @@ namespace DeCheLan
                 if (_seenPhase == RoomPhase.Preparing && room.Phase == RoomPhase.Waiting && _launchKey == _seenKey && _launchKey != null
                     && (CoreUtil.IsBeforeMatch(_game.Phase) || CoreUtil.IsInMatch(_game.Phase) || _game.Phase == GamePhase.Failed))      // in the match already: it was cancelled all the same
                     Drv("Close (the start was cancelled)", delegate { _driver.Close(); });
+                if (_seenPhase == RoomPhase.Preparing && room.Phase == RoomPhase.Playing && plan != null && !plan.Order.Contains(_myId) && _launchKey == key
+                    && (CoreUtil.IsBeforeMatch(_game.Phase) || _game.Phase == GamePhase.Failed))
+                { Drv("Close (they started without us)", delegate { _driver.Close(); }); Tell("Mọi người đã bắt đầu trận không có bạn vì game của bạn chưa vào kịp.", CheckLevel.Warn); }
                 if (_seenPhase == RoomPhase.Playing && room.Phase == RoomPhase.Interrupted && plan != null)
                     ProtectNewest(_record != null && _record.MatchId == plan.MatchId ? _record.DroppedAtMs : 0);
                 if ((_seenPhase == RoomPhase.Playing || _seenPhase == RoomPhase.Interrupted) && room.Phase == RoomPhase.Waiting)
@@ -185,6 +188,12 @@ namespace DeCheLan
             g.TotalPlayers = plan.Order.Count;
             if (plan.Mode == MatchMode.New && self != null) g.Team = self.Seat % 2 == 1 ? 1 : 2;       // the two columns of the room
             if (plan.Mode == MatchMode.New && plan.Colours != null && index < plan.Colours.Count) g.Colour = plan.Colours[index];
+            if (plan.Mode == MatchMode.New && g.CreatesSession)
+                foreach (string id in plan.Order)
+                {
+                    Member m = CoreUtil.FindMember(room, id); int row = m == null ? 0 : MatchRules.ColourOfSeat(m.Seat);
+                    if (id != _myId && row > 1) g.Rows.Add(new KeyValuePair<int, string>(row, CoreUtil.GameName(m.Nickname)));       // row 1 is the creator's
+                }
             if (plan.Mode == MatchMode.Load)
             {
                 g.LoadFile = _loadFile;
@@ -199,10 +208,10 @@ namespace DeCheLan
             g.SaveSlots = MatchRules.SaveSlots;
             g.SaveIntervalMs = MatchRules.SaveIntervalMs;
             g.FirstSlot = 0;
-            g.Display = _set.Display;
+            g.Display = _set.Display; g.OwnDdraw = DdrawFits(v);
             g.ScreenWidth = 0;
             g.DesktopName = _opt.DesktopName;
-            _launchKey = key; _joinWanted = false; _inMatchSeen = false; _stamps = 0;
+            _launched = v; _launchKey = key; _joinWanted = false; _inMatchSeen = false; _stamps = 0;
             _log.Write("match " + key + ": launch " + Path.GetFileName(v.ExePath ?? "") + " as number " + g.ExpectedNumber + "/" + g.TotalPlayers
                 + (g.CreatesSession ? " (creates the session)" : " (joins " + g.HostIp + ")") + (g.LoadFile == null ? "" : " load " + g.LoadFile + " as player " + g.LoadWorldPlayer));
             Drv("Launch", delegate { _driver.Launch(g); });
@@ -393,6 +402,7 @@ namespace DeCheLan
             bool phaseChanged = old.Phase != g.Phase;
             if (phaseChanged) _log.Write("game: " + old.Phase + " -> " + g.Phase + " t=" + g.WorldTimeMs + (g.Error == null ? "" : " error=" + g.Error));
             OnStats(old.Phase, g.Phase);
+            OnHelp(old, g);
             // before the match the room tells who went out, the own crash may only be the result of it
             bool told = g.Phase == GamePhase.Crashed && CoreUtil.IsBeforeMatch(old.Phase) && _room != null && _room.Phase == RoomPhase.Preparing;
             if (g.Error != null && g.Error != old.Error && !told) Tell(g.Error, CheckLevel.Bad);

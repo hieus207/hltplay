@@ -392,10 +392,17 @@ namespace DeCheLan
             }
             else _pickSaid = null;
             RoomInvite inv = s.Page == Page.Home ? s.InviteAsk : null;
-            string want = q != null ? q.Key + "|ask" : inv != null ? "inv|" + inv.Key : null;
+            string want = q != null ? q.Key + "|ask" : inv != null ? "inv|" + inv.Key : s.HelpAsk != null ? "help|" + s.HelpAsk.Key : null;
             if (want != _linkAnswered) _linkAnswered = null;
             if (_linkOpen != null && want != _linkOpen) { _confirmNoAction = null; CloseConfirm(false); }                     // settled without this answer
             if (want == null || _linkOpen != null || _linkAnswered != null || AskOpen || !string.IsNullOrEmpty(s.Busy)) return;
+            if (q == null && inv == null)
+            {
+                IAppHelp hp = App as IAppHelp; HelpAsk h = s.HelpAsk; if (hp == null) return;
+                Ask(h.Title, h.Text, h.Yes, h.No, delegate { hp.AnswerHelp(h.Key, true); });
+                _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary"); _linkOpen = want; LinkQuestions++;
+                _confirmNoAction = delegate { hp.AnswerHelp(h.Key, false); }; return;
+            }
             if (q == null)
             {
                 IAppPeople ppl = (IAppPeople)App; string key = inv.Key;

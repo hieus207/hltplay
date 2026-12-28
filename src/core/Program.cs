@@ -8,6 +8,7 @@
 //   with any of them: --profile <dir>  --tag <text>  --desktop <name>  --port <n>  --loopback-test
 //   The published exe (build.cmd with DCL_RELEASE=1, symbol RELEASE) does not have --shots, --headless, --desktop and --loopback-test.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -139,11 +140,29 @@ namespace DeCheLan
             return rc;
         }
 
-        static IRoomService MakeRooms(string logFile, int port, string lastRoomIp)
+        /// <summary>The first start with a list of known addresses (0.3.11): the logs already name people of the group network.</summary>
+        static void KnownFromLogs(string file, string logDir)
+        {
+            try
+            {
+                if (File.Exists(file)) return;
+                List<string> l = new List<string>();
+                foreach (string log in new string[] { "net.log", "core.log" })
+                    if (File.Exists(Path.Combine(logDir, log)))
+                        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(logDir, log)), @"\b29\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"))
+                            if (l.Count < 40 && m.Value != "29.255.255.255" && !l.Contains(m.Value)) l.Add(m.Value);
+                File.WriteAllLines(file, l.ToArray());
+                _log.Write("net: " + l.Count + " known address(es) from the logs");
+            }
+            catch (Exception e) { _log.Write("net: known addresses: " + e.Message); }
+        }
+
+        static IRoomService MakeRooms(string logFile, int port, string lastRoomIp, string profileDir)
         {
             RoomOptions o = new RoomOptions();
             if (port > 0) { o.RoomPort = port; _log.Write("net: room port " + port); }
             if (SetupService.LoopbackTest) o.DiscoveryPort += 1000;                 // rooms of a test do not show up at real players
+            else { o.KnownFile = Path.Combine(profileDir, "known.txt"); KnownFromLogs(o.KnownFile, Path.GetDirectoryName(logFile)); }
             RoomService rooms = new RoomService(logFile, o);
             // the last room is asked directly too, in case the broadcast does not get through the virtual LAN
             if (!string.IsNullOrEmpty(lastRoomIp)) { try { rooms.AddProbeAddress(lastRoomIp); } catch (Exception e) { _log.Write("net: probe " + e.Message); } }
@@ -201,9 +220,11 @@ namespace DeCheLan
 
                 string lastRoomIp = null;
                 try { lastRoomIp = settings.Load().LastRoomIp; } catch { }
-                IRoomService rooms = MakeRooms(Path.Combine(logDir, "net.log"), port, lastRoomIp);
+                IRoomService rooms = MakeRooms(Path.Combine(logDir, "net.log"), port, lastRoomIp, profileDir);
                 NetAdapters adapters = new NetAdapters();
-                IGameDriver driver = new GameDriver(workDir, Path.Combine(logDir, "game.log"));
+                // a profile of its own (tests) keeps everything together; normally the folder that does not roam
+                DeCheLan.GameCtl.OwnDdraw ddraw = new DeCheLan.GameCtl.OwnDdraw(profileDir.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), StringComparison.OrdinalIgnoreCase) ? DeCheLan.GameCtl.OwnDdraw.UserDir : Path.Combine(profileDir, "ddraw"), _log.Write);
+                IGameDriver driver = new GameDriver(workDir, Path.Combine(logDir, "game.log"), ddraw);
                 ISaveStore saves = new SaveStore(profileDir, tag ?? "");
                 ISetupService setup = new SetupService();
                 IVirtualLan vlan = null;
@@ -211,6 +232,7 @@ namespace DeCheLan
                 catch (Exception e) { _log.Write("vlan: not available: " + e.Message); }
 
                 AppController app = new AppController(rooms, adapters, driver, saves, setup, settings, opt, vlan);
+                app.UseDdraw(ddraw);
                 app.UseLinks(new DeCheLan.Net.LinkProbe(Path.Combine(logDir, "net.log")), vlan == null || headless ? null : new PathService(_log.Write));
                 try
                 {

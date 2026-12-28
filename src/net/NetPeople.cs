@@ -24,6 +24,7 @@ namespace DeCheLan.Net
         readonly Dictionary<string, Entry> _all = new Dictionary<string, Entry>(); readonly List<Out> _out = new List<Out>(); readonly List<string> _heard = new List<string>();
         List<string> _hints = new List<string>(); Person _me; long _lastMs; bool _dirty;
 
+        public Action<string, bool> Met;                                // an address; true = heard from there, false = only told by somebody
         public Action Changed; public Action<RoomInvite> Invited; public Action<string, string> Answered;
 
         public NetPeople(int port, Action<WDisc, IPEndPoint> send, Func<string, bool> near) { _port = port; _send = send; _near = near; }
@@ -31,6 +32,9 @@ namespace DeCheLan.Net
         public void SetMe(Person me) { lock (_l) { _me = me; _dirty = true; } }
         public void SetHints(List<string> ips) { lock (_l) _hints = new List<string>(ips); }
         public void Forget() { bool any; lock (_l) { any = _all.Count > 0; _all.Clear(); _dirty = true; } if (any) Fire(); }      // another network
+
+        /// <summary>Everybody who is there or was named by the group network: the search for rooms asks them directly.</summary>
+        public List<string> Addresses() { List<string> l = new List<string>(); lock (_l) { foreach (Entry e in _all.Values) l.Add(e.P.Ip); l.AddRange(_hints); } return l; }
 
         public List<Person> Snapshot()
         {
@@ -58,7 +62,11 @@ namespace DeCheLan.Net
             {
                 foreach (string id in new List<string>(_all.Keys)) if (now - _all[id].SeenMs > TtlMs) { _all.Remove(id); changed = true; }
                 if (_me != null && !string.IsNullOrEmpty(_me.Nickname) && (now - _lastMs >= EveryMs || (_dirty && now - _lastMs >= 500)))
-                { _lastMs = now; _dirty = false; me = Pack("p", Mine(_me.State)); to = Direct(); }
+                {
+                    _lastMs = now; _dirty = false; me = Pack("p", Mine(_me.State)); to = Direct();
+                    List<string> l = new List<string>(); foreach (Entry e in _all.Values) if (l.Count < 30) l.Add(e.P.Ip);
+                    if (l.Count > 0) me.know = string.Join(",", l.ToArray());
+                }
                 for (int i = _out.Count - 1; i >= 0; i--)
                 {
                     Out o = _out[i]; Entry e; if (now < o.NextMs) continue;
@@ -112,6 +120,11 @@ namespace DeCheLan.Net
                         // the search socket has a port of its own on every client; a packet can only come from there
                         _all[p.Id] = new Entry { P = p, From = from, SeenMs = now };
                     }
+                }
+                if (Met != null && p.State != PersonState.Gone)
+                {
+                    Met(ip, true); int n = 0; IPAddress a;
+                    if (m.know != null && m.know.Length < 1000) foreach (string x in m.know.Split(',')) if (++n <= 30 && NetUtil.ParseIp(x, out a) && _near(x)) Met(x, false);
                 }
                 if (changed) Fire(); return;
             }

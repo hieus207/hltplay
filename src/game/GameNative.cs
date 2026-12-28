@@ -39,6 +39,7 @@ namespace DeCheLan.GameCtl
             public ulong io1, io2, io3, io4, io5, io6; public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
         }
 
+        [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool SetDllDirectoryW(string dir);
         [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
         public static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
         [DllImport("kernel32", SetLastError = true)] public static extern IntPtr VirtualAllocEx(IntPtr h, IntPtr a, int size, int type, int protect);
@@ -51,6 +52,7 @@ namespace DeCheLan.GameCtl
         [DllImport("kernel32")] public static extern int WaitForSingleObject(IntPtr h, int ms);
         [DllImport("psapi")] public static extern bool EnumProcessModules(IntPtr h, [Out] IntPtr[] mods, int bytes, out int needed);
         [DllImport("psapi", CharSet = CharSet.Unicode)] public static extern int GetModuleBaseNameW(IntPtr h, IntPtr mod, StringBuilder name, int n);
+        [DllImport("psapi", CharSet = CharSet.Unicode)] public static extern int GetModuleFileNameExW(IntPtr h, IntPtr mod, StringBuilder name, int n);
         [DllImport("kernel32")] public static extern bool GetExitCodeThread(IntPtr h, out int code);
         [DllImport("kernel32")] public static extern bool GetExitCodeProcess(IntPtr h, out int code);
         [DllImport("kernel32")] public static extern int ResumeThread(IntPtr h);

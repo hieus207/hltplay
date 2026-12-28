@@ -2,3 +2,5 @@ build/
 release/
 __pycache__/
 tests/lab/out/
+tests/pod/rent.py
+tests/pod/key*

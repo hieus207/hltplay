@@ -56,11 +56,14 @@ namespace DeCheLan
         readonly string _me;
         string _key;                                    // plan this brain works on
         Stage _stage = Stage.None;
-        DateTime _stageSince, _watchSince, _watchStart, _fileProgress, _readySent, _joinSent;
+        DateTime _stageSince, _watchSince, _watchStart, _fileProgress, _readySent;
         string _watchSig;
-        int _joinAt, _tries, _readyRounds;
+        int _tries, _readyRounds;
+        readonly List<string> _entered = new List<string>(), _without = new List<string>();      // _without: he did not get in, the others stay where they are
+        sealed class Way { public int Tries = 1; public string Sig, On; public DateTime Start, Since, Sent = DateTime.MinValue; }      // of one joiner into the lobby of the game
+        readonly Dictionary<string, Way> _ways = new Dictionary<string, Way>();
         DateTime _goneSince;
-        bool _joinWasSent, _startSent;
+        bool _startSent; string _joinTold, _outTold;       // _outTold: who does not get in; the players decide: start without him, or the host stops
         string _lobbyTold;
         readonly List<string> _stale = new List<string>();      // their game of the start before was not closed yet when this one began
         readonly List<string> _have = new List<string>();
@@ -213,11 +216,11 @@ namespace DeCheLan
             _key = key;
             _stage = Stage.None;
             _stageSince = _watchSince = _watchStart = _fileProgress = now;
-            _readySent = _joinSent = DateTime.MinValue;
+            _readySent = DateTime.MinValue;
             _watchSig = null;
-            _joinAt = 0; _tries = 1; _readyRounds = 0;
+            _entered.Clear(); _without.Clear(); _ways.Clear(); _tries = 1; _readyRounds = 0;
             _goneSince = DateTime.MinValue;
-            _joinWasSent = _startSent = _desyncTold = false; _lobbyTold = null; _stale.Clear();
+            _startSent = _desyncTold = false; _joinTold = _outTold = null; _lobbyTold = null; _stale.Clear();
             _have.Clear(); _fresh.Clear(); _needs.Clear(); _fileSent.Clear();
             _lost.Clear(); _lostOffline.Clear(); _leftTold.Clear(); _sync.Clear();
             _failText = null; _holdSent = null; _removedSince = DateTime.MinValue;
@@ -392,9 +395,9 @@ namespace DeCheLan
                 case Stage.Creator:
                     if (_fresh.Contains(creator.Id) && (creator.Status.Game == GamePhase.InLobby || CoreUtil.IsInMatch(creator.Status.Game) || creator.Status.Game == GamePhase.Loading))
                     {
-                        _joinAt = 1; _tries = 1; _joinWasSent = false; _stageSince = now;
+                        _entered.Add(creator.Id); _stageSince = now;
                         _stage = order.Count > 1 ? Stage.Join : Stage.Lobby;
-                        if (order.Count > 1) { Watch(order[1], now, true); o.Msgs.Add(new HostMsg { To = null, Kind = "list", Body = key }); }
+                        if (order.Count > 1) o.Msgs.Add(new HostMsg { To = null, Kind = "list", Body = key });
                         break;
                     }
                     Watch(creator, now, false);
@@ -407,31 +410,63 @@ namespace DeCheLan
 
                 case Stage.Join:
                 {
-                    for (int i = 0; i < _joinAt; i++)
-                        if (Bad(order[i])) { Fail(o, room, "Game của " + CoreUtil.Name(order[i]) + " bị tắt giữa lúc vào trận" + Why(order[i]) + ". Bấm Bắt đầu để thử lại.", CheckLevel.Bad); return; }
-                    Member j = order[_joinAt];
-                    GamePhase p = j.Status.Game;
-                    bool fresh = _fresh.Contains(j.Id);
-                    if (fresh && (p == GamePhase.InLobby || p == GamePhase.Loading || CoreUtil.IsInMatch(p)))
+                    // New match: all at the same time, the creator's game gives everybody the row of his colour (GameLaunch.Rows). A load: one after the other, in the order of the numbers.
+                    List<Member> left = new List<Member>();
+                    for (int i = 0; i < order.Count; i++)
                     {
-                        _joinAt++; _tries = 1; _joinWasSent = false;
-                        if (_joinAt >= order.Count) { _stage = Stage.Lobby; _stageSince = now; }
-                        else Watch(order[_joinAt], now, true);
-                        break;
+                        Member m = order[i];
+                        if (_entered.Contains(m.Id))
+                        {
+                            if (!Bad(m)) continue;
+                            if (m.Status.Game == GamePhase.Closed) Fail(o, room, CoreUtil.Name(m) + " đã thoát game khi trận chưa bắt đầu nên cả phòng về lại đây. Bấm Bắt đầu để vào lại.", CheckLevel.Warn);
+                            else Fail(o, room, "Game của " + CoreUtil.Name(m) + " bị tắt giữa lúc vào trận" + Why(m) + ". Bấm Bắt đầu để thử lại.", CheckLevel.Bad);
+                            return;
+                        }
+                        GamePhase p = m.Status.Game;
+                        if (_fresh.Contains(m.Id) && (p == GamePhase.InLobby || p == GamePhase.Loading || CoreUtil.IsInMatch(p))) _entered.Add(m.Id);
+                        else left.Add(m);
                     }
-                    Watch(j, now, false);
-                    if (fresh && p == GamePhase.WaitingTurn && (!_joinWasSent || (now - _joinSent).TotalMilliseconds >= MatchRules.JoinRepeatMs))
+                    if (left.Count == 0) { _stage = Stage.Lobby; _stageSince = now; break; }
+                    if (plan.Mode == MatchMode.New && order.Exists(delegate(Member m) { return _entered.Contains(m.Id) && CoreUtil.IsInMatch(m.Status.Game); }))
                     {
+                        // they started in the game without the ones who are missing: that match is not ended for them
+                        List<string> ids = left.ConvertAll(delegate(Member m) { return m.Id; }), names = left.ConvertAll(delegate(Member m) { return CoreUtil.Name(m); });
+                        string line = "Trận bắt đầu, không có " + CoreUtil.Names(names) + ".";
+                        o.Edits.Add(delegate(RoomState r)
+                        {
+                            if (r.Phase != RoomPhase.Preparing || MatchRules.PlanKey(r.Plan) != key || !r.Plan.Order.Contains(ids[0])) return;
+                            foreach (string id in ids)
+                            {
+                                int at = r.Plan.Order.IndexOf(id); if (at < 0) continue;
+                                r.Plan.Order.RemoveAt(at); if (at < r.Plan.Colours.Count) r.Plan.Colours.RemoveAt(at);
+                            }
+                            AddChat(r, now, line);
+                        });
+                        o.Log.Add("start " + key + ": the match runs without " + string.Join(",", ids.ToArray()));
+                        return;
+                    }
+                    left.RemoveAll(delegate(Member m) { return _without.Contains(m.Id); });
+
+                    for (int i = 0; i < left.Count && (i == 0 || plan.Mode == MatchMode.New); i++)
+                    {
+                        Member j = left[i]; Way w;
+                        string sig = j.Status.Game + "/" + j.Status.Step;
+                        if (!_ways.TryGetValue(j.Id, out w)) _ways[j.Id] = w = new Way { Start = now, Since = now, Sig = sig };
+                        if (w.Sig != sig) { w.Sig = sig; w.Since = now; }
+                        if (Bad(j) || (now - w.Since).TotalMilliseconds >= MatchRules.StepLimitMs || (now - w.Start).TotalMilliseconds >= MatchRules.StepHardLimitMs)
+                        {
+                            Retry(o, room, key, j, w, now);
+                            if (_stage != Stage.Join) return;
+                            continue;
+                        }
+                        if (j.Status.Game == GamePhase.Menu) w.Sent = DateTime.MinValue;           // the short way in failed, he comes through the menus and is told again
+                        if (!_fresh.Contains(j.Id) || j.Status.Game != GamePhase.WaitingTurn || (now - w.Sent).TotalMilliseconds < MatchRules.JoinRepeatMs) continue;
                         o.Msgs.Add(new HostMsg { To = j.Id, Kind = "join", Body = key });
-                        if (!_joinWasSent) Note(o, key, "Đang đưa " + CoreUtil.Name(j) + " vào phòng trong game (" + (_joinAt + 1) + "/" + order.Count + ")…");
-                        _joinWasSent = true; _joinSent = now;
-                        break;
+                        w.Sent = now;
                     }
-                    if (Bad(j) || TimedOut(now))
-                    {
-                        if (_tries < MatchRules.JoinTries) Again(o, key, j, now, CoreUtil.Name(j) + " chưa vào được phòng trong game, đang thử lại (lần " + (_tries + 1) + ")…");
-                        else Fail(o, room, CoreUtil.Name(j) + " không vào được phòng trong game sau " + MatchRules.JoinTries + " lần thử" + Why(j) + ". Thường do tường lửa hoặc mạng giữa hai máy: xem phần Cài đặt trên máy của " + CoreUtil.Name(j) + " rồi bấm Bắt đầu lại.", CheckLevel.Bad);
-                    }
+                    List<string> wait = left.FindAll(delegate(Member m) { return !_without.Contains(m.Id); }).ConvertAll(delegate(Member m) { return CoreUtil.Name(m); });
+                    string note = wait.Count == 0 ? _outTold : "Đang đưa mọi người vào phòng trong game (" + _entered.Count + "/" + order.Count + "), còn đợi " + CoreUtil.Names(wait) + "…";
+                    if (note != null && note != _joinTold) { _joinTold = note; Note(o, key, note); }
                     break;
                 }
                 case Stage.Lobby:
@@ -443,12 +478,10 @@ namespace DeCheLan
                         GamePhase p = order[i].Status.Game;
                         if (p == GamePhase.Loading || CoreUtil.IsInMatch(p)) loading = true;
                     }
-                    string twins = plan.Mode == MatchMode.New ? Twins(plan, order) : null;
-                    if (loading && twins != null) { Fail(o, room, twins + " nên cả phòng dừng lại. Bấm Bắt đầu để vào lại.", CheckLevel.Warn); return; }
                     if (loading) { _stage = Stage.Loading; _stageSince = now; Note(o, key, "Đang vào trận…"); break; }
                     if (plan.Mode == MatchMode.New)
                     {
-                        string tell = twins != null ? twins + ". Một người bấm vào số của mình trong game để đổi rồi hãy bắt đầu." : "Cả phòng đã vào chung phòng trong game. Chọn quân, bản đồ rồi bấm bắt đầu ngay trong game.";
+                        string tell = "Cả phòng đã vào chung phòng trong game. Chọn quân, bản đồ rồi bấm bắt đầu ngay trong game.";
                         if (_lobbyTold != tell) { _lobbyTold = tell; Note(o, key, tell); }
                         if ((now - _stageSince).TotalMilliseconds >= MatchRules.LobbyLimitMs)
                             Fail(o, room, "Đã chờ " + (MatchRules.LobbyLimitMs / 60000) + " phút mà trận chưa bắt đầu trong game nên dừng lại. Đông đủ rồi thì bấm Bắt đầu lại.", CheckLevel.Warn);
@@ -493,18 +526,6 @@ namespace DeCheLan
 
         static bool AtDoor(Member m) { GamePhase p = m.Status.Game; return p == GamePhase.Joining || p == GamePhase.InLobby || p == GamePhase.Loading; }
 
-        /// <summary>A client could not choose the colour of its player and he has the number of somebody else: both would share one civilisation. null = fine.
-        /// Two people who take the same number on purpose are left alone.</summary>
-        static string Twins(MatchPlan plan, List<Member> order)
-        {
-            if (plan.Colours.Count != order.Count) return null;
-            for (int i = 0; i < order.Count; i++)
-                for (int j = 0; j < order.Count; j++)
-                    if (i != j && order[i].Status.Number > 0 && order[i].Status.Number == (order[j].Status.Number > 0 ? order[j].Status.Number : plan.Colours[j]))
-                        return CoreUtil.Name(order[i]) + " và " + CoreUtil.Name(order[j]) + " đang cùng số " + order[i].Status.Number + " trong game, tức là chung một quân";
-            return null;
-        }
-
         /// <summary>Somebody's game is gone while all choose or load: the start is over for all. When the creator (order[0]) goes out of the lobby, the games
         /// of the others end too, R2R even crashes, and that before his own is closed (it is "loading" for 5 s): wait for him, to name the right one.</summary>
         bool Gone(HostOut o, RoomState room, List<Member> order, DateTime now)
@@ -532,14 +553,40 @@ namespace DeCheLan
             return m == null || string.IsNullOrEmpty(m.Status.Error) ? "" : " (" + m.Status.Error.TrimEnd('.', ' ') + ")";
         }
 
+        /// <summary>A joiner whose game is gone or gets nowhere: once more, the others go on meanwhile; after the last try the start is over.</summary>
+        void Retry(HostOut o, RoomState room, string key, Member m, Way w, DateTime now)
+        {
+            string name = CoreUtil.Name(m);
+            if (w.Tries < MatchRules.JoinTries)
+            {
+                w.Tries++; w.Start = w.Since = now; w.Sent = DateTime.MinValue;
+                Relaunch(o, key, m, w.Tries);
+            }
+            else if (room.Plan.Mode == MatchMode.New && room.Plan.Order.Count - _without.Count >= 3)
+            {
+                // enough people for a match without him: nobody's game is closed
+                _without.Add(m.Id);
+                string text = name + " chưa vào được phòng trong game. Mọi người có thể bắt đầu trận không có " + name + ", hoặc chủ phòng bấm Dừng vào trận rồi Bắt đầu lại để đợi. " + (m.Status.Error ?? "");
+                _outTold = text; o.Edits.Add(delegate(RoomState r) { AddChat(r, now, text); });
+                o.Log.Add("start " + key + ": goes on without " + m.Id + " (" + m.Status.Error + ")");
+            }
+            else if (m.Status.Game == GamePhase.Failed && m.Status.Error != null && m.Status.Error.Contains(", file "))         // GameDriver.Open: the game ended by itself, every way to show it was tried
+                Fail(o, room, "Máy của " + name + " không mở được game nên cả phòng chưa vào trận được. " + name + " vào Cài đặt đổi sang bản game khác, hoặc rời phòng để mọi người chơi trước. " + m.Status.Error, CheckLevel.Bad);
+            else Fail(o, room, name + " không vào được phòng trong game sau " + MatchRules.JoinTries + " lần thử" + Why(m) + ". Thường do tường lửa hoặc mạng giữa hai máy: xem phần Cài đặt trên máy của " + name + " rồi bấm Bắt đầu lại.", CheckLevel.Bad);
+        }
+
+        void Relaunch(HostOut o, string key, Member m, int tries)
+        {
+            _fresh.Remove(m.Id);
+            o.Msgs.Add(new HostMsg { To = m.Id, Kind = "launch", Body = key + "|again" });
+            o.Log.Add("start " + key + ": try " + tries + " for " + m.Id + " (was " + m.Status.Game + ", " + m.Status.Error + ")");
+        }
+
         void Again(HostOut o, string key, Member m, DateTime now, string note)
         {
             _tries++;
-            _joinWasSent = false;
-            _fresh.Remove(m.Id);
-            o.Msgs.Add(new HostMsg { To = m.Id, Kind = "launch", Body = key + "|again" });
+            Relaunch(o, key, m, _tries);
             Note(o, key, note);
-            o.Log.Add("start " + key + ": try " + _tries + " for " + m.Id + " (was " + m.Status.Game + ", " + m.Status.Error + ")");
             Watch(m, now, true);
         }
 

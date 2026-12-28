@@ -175,9 +175,13 @@ namespace DeCheLan.GameCtl
         };
         /// <summary>exwe.dll of the game puts the settings of the last room back when the own room opens: push game / call [0x7ec0af].</summary>
         public const uint OldSettings = 0x7ea1bb;
+        /// <summary>Host, somebody comes into the lobby: lea ecx,[ebp+16d8] in front of the search for the first row with state 0; the search ends 21 bytes further on (esi = row, 0 = none).</summary>
+        public const uint FreeRow = 0x421286;
+        public static readonly byte[] FreeRowBytes = { 0x8D, 0x8D, 0xD8, 0x16, 0, 0, 0x83, 0x39, 0, 0x74, 0x0A, 0x46, 0x83, 0xC1, 0x04, 0x3B, 0xF0, 0x76, 0xF3, 0x33, 0xF6, 0x85, 0xF6 };
         public static readonly byte[] OldSettingsBytes = { 0xFF, 0x35, 0x88, 0x5E, 0x58, 0, 0xFF, 0x15, 0xAF, 0xC0, 0x7E, 0 };
         public static byte MapFor(int players) { return players >= 8 ? MapGigantic : MapLarge; }
         public const int SayAgainMs = 8000;
+        public const int FrontAgainMs = 1000, SlowFrontMs = 10000, FrontLimitMs = 20000;      // "bring the game up": tried again this often, called slow (the user's number), given up after
         public const int FullDrawMs = 1500;             // so long for the standstill of a new full screen to begin, its end is waited for in any case
         public const int QuietStartMs = 25000;           // no main menu after that: maybe the game does not get on while it is minimised
         public const int LostKnownMs = 30000;            // after that the room would know of a lost player

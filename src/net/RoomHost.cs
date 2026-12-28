@@ -205,7 +205,7 @@ namespace DeCheLan
                         if (rec == null) return;
                         if (m.nick != null) rec.Nickname = NetUtil.OneLine(m.nick, 32, rec.Nickname);
                         if (m.ready >= 0) rec.Ready = m.ready != 0;
-                        if (m.st != null) { List<SaveInfo> saves = rec.Status.Saves; rec.Status = m.st; rec.Status.Saves = saves; }
+                        if (m.st != null) { List<SaveInfo> saves = rec.Status.Saves; rec.Status = m.st; rec.Status.Saves = saves; NetState.ShortTexts(rec.Status); }
                         if (m.hsaves) { rec.Status.Saves = m.saves ?? new List<SaveInfo>(); NetState.StripPaths(rec); }
                         _meAckBy[rec.Id] = m.n;
                         Commit(rec.Id);
@@ -358,7 +358,7 @@ namespace DeCheLan
             rec.Nickname = NetUtil.OneLine(me.Nickname, 32, "Người chơi " + rec.Seat);
             rec.Ready = me.Ready;
             rec.Status = me.Status ?? new MemberStatus();
-            NetState.StripPaths(rec);
+            NetState.StripPaths(rec); NetState.ShortTexts(rec.Status);
             rec.Ip = p.RemoteIp; rec.Online = true; rec.PingMs = -1;
             _ports[h.id] = h.port >= 1 && h.port <= 65535 ? h.port : RoomOptions.DefaultRoomPort;
             _offlineSince.Remove(h.id); _expectUntil.Remove(h.id);
@@ -367,7 +367,7 @@ namespace DeCheLan
             if (host != null && string.IsNullOrEmpty(host.Ip)) host.Ip = p.LocalIp;
             SystemChat(rec.Nickname + (returning ? " đã trở lại phòng." : " đã vào phòng."));
             _log.Write((returning ? "Trở lại phòng: " : "Vào phòng: ") + h.id + " từ " + p.Where + ", ghế " + rec.Seat + ", giao thức " + h.proto + ".");
-            _disc.AddProbe(rec.Ip);
+            _disc.Met(rec.Ip);
             // the others get the difference, the newcomer gets everything
             Commit(null);
             _pending.Remove(p);

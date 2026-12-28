@@ -256,6 +256,36 @@ namespace DeCheLan.GameCtl
             return a.Done();
         }
 
+        /// <summary>Host: which row of the lobby a newcomer gets. In front of the search of the game for the first free one: his name is in the list and that row is free = this one.
+        /// So all can come in at the same time and still sit where they sit in the room. back = where the search ends. esi = row; everything else stays.</summary>
+        public static byte[] RowByName(uint at, uint back, List<KeyValuePair<int, string>> rows)
+        {
+            const int Entry = 0x18;                                                         // row, name (up to 15 letters and 0)
+            uint table = at + 0x80;
+            GameAsm a = new GameAsm(at);
+            a.X("52 57 50");
+            a.X("8B442434 8B4020 85C0").J("0F84", "none");                                  // DPMSG_CREATEPLAYERORGROUP -> short name
+            a.X("B9", table);
+            a.L("loop").X("8B11 85D2").J("0F84", "none");
+            a.X("3B1424").J("0F87", "next");                                                // more rows than this room has
+            a.X("83BC95", 0x16d4).B(0).J("0F85", "next");                                   // taken
+            a.X("50 8D7904");
+            a.L("same").X("8A10 3A17").J("0F85", "other").X("84D2").J("0F84", "found").X("40 47").J("E9", "same");
+            a.L("other").X("58");
+            a.L("next").X("83C1").B(Entry).J("E9", "loop");
+            a.L("found").X("58 8B31 58 5F 5A 83C404").Rel("E9", back);
+            a.L("none").X("58 5F 5A 8D8D", 0x16d8).X("C3");
+            byte[] code = a.Done(), all = new byte[0x80 + Entry * (rows.Count + 1)];
+            if (code.Length > 0x80) throw new InvalidOperationException("row code too long");
+            code.CopyTo(all, 0);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                BitConverter.GetBytes(rows[i].Key).CopyTo(all, 0x80 + Entry * i);
+                byte[] n = Encoding.ASCII.GetBytes(rows[i].Value); Array.Copy(n, 0, all, 0x80 + Entry * i + 4, Math.Min(n.Length, Entry - 5));
+            }
+            return all;
+        }
+
         public static byte[] PingCall(GameLayout y)
         {
             byte[] r = new byte[5]; r[0] = 0xE8; BitConverter.GetBytes(y.Ping - (GameRules.CallScoreText + 5)).CopyTo(r, 1); return r;

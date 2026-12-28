@@ -45,6 +45,12 @@ namespace DeCheLan.Net
         // A path of one PC means nothing on another one, and nothing from the network may ever be used as a file name.
         public static void StripPaths(SaveInfo s) { if (s != null) s.File = null; }
 
+        /// <summary>What a member says about itself is shown to everybody, also in lines of the program: one line each, not longer than ours ever are.</summary>
+        public static void ShortTexts(MemberStatus s)
+        {
+            s.Step = NetUtil.OneLine(s.Step, 200, null); s.Error = NetUtil.OneLine(s.Error, 500, null); s.SetupProblem = NetUtil.OneLine(s.SetupProblem, 500, null);
+        }
+
         public static void StripPaths(Member m)
         {
             if (m == null) return;

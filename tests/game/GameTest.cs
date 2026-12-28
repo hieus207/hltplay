@@ -1,9 +1,12 @@
 // GameTest.cs : checks of the game part that need no game.
 //   GameTest.exe bytes <file written by refbytes.py>   our assembler and the routines taken over from ref/ give the reference bytes
+//   GameTest.exe rows                                  runs the code that gives everybody his row of the lobby, in this process
 //   GameTest.exe local <work dir>                      registry backup/restore on a test key, ini file, checks of the launch options
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 using DeCheLan;
 using DeCheLan.GameCtl;
@@ -55,6 +58,45 @@ static class GameTest
         a.J("0F82", "end").X("C605", DIG).B(0x30);
         a.L("end").X("8BC7 5F 5E C3");
         return a.Done();
+    }
+
+    [DllImport("kernel32.dll")] static extern IntPtr VirtualAlloc(IntPtr at, IntPtr size, uint type, uint protect);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Run0();
+
+    /// <summary>Runs GameCode.RowByName in this process together with the original bytes of the game around it: comm object, message and registers as in the host's handler. Returns the row; bad = a register was changed.</summary>
+    static int NewRow(string name, int[] states, int max, List<KeyValuePair<int, string>> rows, bool hook, out bool bad)
+    {
+        IntPtr p = VirtualAlloc(IntPtr.Zero, (IntPtr)0x8000, 0x3000, 0x40); uint m = (uint)p.ToInt32(), comm = m + 0x2000, msg = m + 0x1000, str = m + 0x1100, res = m + 0x1200, stub = m + 0x400;
+        for (int i = 0; i < 9; i++) Marshal.WriteInt32((IntPtr)(comm + 0x16d4 + 4 * i), states[i]);
+        Marshal.WriteInt32((IntPtr)(msg + 0x20), (int)(name == null ? 0 : str)); if (name != null) Marshal.Copy(Encoding.ASCII.GetBytes(name + "\0"), 0, (IntPtr)str, name.Length + 1);
+        GameAsm a = new GameAsm(m);
+        a.X("60 83EC40").X("C7442424", msg).X("BD", comm).X("BF", 0x77777777).X("BA", 3).X("B8", (uint)max).X("BB", 1).X("8BF3");
+        int at = a.Done().Length; uint back = m + (uint)at + 21;
+        if (hook) a.Rel("E8", stub).X("90"); else a.X(BitConverter.ToString(GameRules.FreeRowBytes, 0, 6).Replace("-", ""));
+        a.X(BitConverter.ToString(GameRules.FreeRowBytes, 6, 15).Replace("-", ""));
+        a.X("8935", res).X("8915", res + 4).X("893D", res + 8).X("892D", res + 12).X("891D", res + 16).X("A3", res + 20).X("8925", res + 24).X("83C440 8925", res + 28).X("61 C3");
+        byte[] code = a.Done(); Marshal.Copy(code, 0, p, code.Length);
+        byte[] s = GameCode.RowByName(stub, back, rows); Marshal.Copy(s, 0, (IntPtr)stub, s.Length);
+        ((Run0)Marshal.GetDelegateForFunctionPointer(p, typeof(Run0)))();
+        int[] r = new int[8]; Marshal.Copy((IntPtr)res, r, 0, 8);
+        bad = r[1] != 3 || r[2] != 0x77777777 || r[3] != (int)comm || r[4] != 1 || r[5] != max || r[7] - r[6] != 0x40;
+        return r[0];
+    }
+
+    static void Rows()
+    {
+        List<KeyValuePair<int, string>> t = new List<KeyValuePair<int, string>>();
+        string[] n = { "Khanh123", "B", "Khanh", "Nguyen Van Long", "Same", "Same", "h" }; for (int i = 0; i < n.Length; i++) t.Add(new KeyValuePair<int, string>(i + 2, n[i]));
+        int[] free = { 0, 2, 0, 0, 0, 0, 0, 0, 0 }; bool bad;
+        for (int i = 0; i < n.Length; i++) { int want = n[i] == "Same" ? 6 : i + 2, r = NewRow(n[i], free, 8, t, true, out bad); Check(n[i] + " gets row " + want + ": " + r + (bad ? ", registers changed" : ""), r == want && !bad); }
+        int q = NewRow("Same", new int[] { 0, 2, 0, 0, 0, 0, 2, 0, 0 }, 8, t, true, out bad); Check("second one with the same name gets the other row: " + q, q == 7 && !bad);
+        q = NewRow("Khanh12", free, 8, t, true, out bad); Check("unknown name: first free row " + q, q == 2 && !bad);
+        q = NewRow("b", free, 8, t, true, out bad); Check("other letters are another name: " + q, q == 2 && !bad);
+        q = NewRow(null, free, 8, t, true, out bad); Check("no name: " + q, q == 2 && !bad);
+        q = NewRow("B", new int[] { 0, 2, 0, 2, 0, 0, 0, 0, 0 }, 8, t, true, out bad); Check("his row is taken: first free one " + q, q == 2 && !bad);
+        q = NewRow("h", free, 4, t, true, out bad); Check("more rows than the room has: " + q, q == 2 && !bad);
+        q = NewRow("B", new int[] { 0, 2, 2, 2, 2, 2, 2, 2, 2 }, 8, t, true, out bad); Check("everything full: " + q, q == 0 && !bad);
+        q = NewRow("B", free, 8, t, false, out bad); Check("without our code the game gives the first free one: " + q, q == 2 && !bad);
     }
 
     static void Bytes(string file)
@@ -162,7 +204,7 @@ static class GameTest
         Check("width: R2R on 1366x768 window -> 800, asked 1024 -> 1024", GameRules.PickWidth(new int[] { 640, 800, 1024 }, DisplayMode.Window, true, 0, 1366, 768) == 800 && GameRules.PickWidth(new int[] { 640, 800, 1024 }, DisplayMode.Window, true, 1024, 1366, 768) == 1024);
 
         // driver without a game: a bad start ends in Failed with a text, nothing hangs
-        GameDriver d = new GameDriver(Path.Combine(work, "drv"), Path.Combine(work, "test.log"));
+        GameDriver d = new GameDriver(Path.Combine(work, "drv"), Path.Combine(work, "test.log"), null);
         int events = 0; d.Changed += delegate { events++; };
         o = good(); o.Variant.ExePath = Path.Combine(work, "nothere.exe"); d.Launch(o);
         for (int i = 0; i < 40 && d.Status.Phase != GamePhase.Failed; i++) System.Threading.Thread.Sleep(50);
@@ -177,8 +219,9 @@ static class GameTest
         try
         {
             if (a.Length == 2 && a[0] == "bytes") Bytes(a[1]);
+            else if (a.Length == 1 && a[0] == "rows") Rows();
             else if (a.Length == 2 && a[0] == "local") Local(a[1]);
-            else { Console.WriteLine("GameTest bytes <file> | local <dir>"); return 2; }
+            else { Console.WriteLine("GameTest bytes <file> | local <dir> | rows"); return 2; }
         }
         catch (Exception e) { Console.WriteLine("FAIL exception: " + e); _bad++; }
         Console.WriteLine(_bad == 0 ? "ALL OK" : _bad + " FAILED");

@@ -134,6 +134,7 @@ namespace DeCheLan
                 for (int i = 0; i < l.Count; i++) order.Add(l[i].Id);
                 return order;
             }
+            l.Sort(delegate(Member a, Member b) { return ColourOfSeat(a.Seat).CompareTo(ColourOfSeat(b.Seat)); });        // team 1 from the top, then team 2: the rows of the game's lobby in the order of the colours
             if (HostCreatesNewMatch)
                 for (int i = 0; i < l.Count; i++) if (l[i].Id == room.HostId) order.Add(l[i].Id);
             for (int i = 0; i < l.Count; i++) if (!order.Contains(l[i].Id)) order.Add(l[i].Id);

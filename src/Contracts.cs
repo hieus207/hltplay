@@ -204,6 +204,7 @@ namespace DeCheLan
         public string Step;                             // short Vietnamese text of what is being done now
         public string Error;                            // null = fine
         public int Number;                              // lobby of a new match: own player number (= colour) while the wished one could not be chosen, 0 = all right
+        public int SlowUps;                             // how often the window took longer than GameRules.SlowFrontMs to come up
         public List<SaveStamp> Saves = new List<SaveStamp>();   // saves written in this run, oldest first
     }
 
@@ -218,6 +219,7 @@ namespace DeCheLan
         public int Team;                                // new match: team to be chosen in the lobby of the game (1, 2), 0 = leave it
         public int Colour;                              // new match: player number (= colour) to be chosen there, 0 = leave it
         public int TotalPlayers;
+        public List<KeyValuePair<int, string>> Rows = new List<KeyValuePair<int, string>>();      // session creator, new match: row of the lobby (1..8) and PlayerName of everybody who comes
         public string LoadFile;                         // null = new match; else file name inside the folder of the saves (already checked)
         public int LoadWorldPlayer;                     // player number to take over when loading
         public int LoadWorldTimeMs;                     // match clock of the save, for the texts in the game
@@ -229,6 +231,7 @@ namespace DeCheLan
         public int SaveIntervalMs;                      // 30000 match time
         public int FirstSlot;
         public DisplayMode Display;
+        public bool OwnDdraw;                           // with the cnc-ddraw the player let us install (IDdrawFile)
         public bool Quiet;                              // the window stays minimised until the player takes over: the lobby of the game, or the loaded match
         public int ScreenWidth;                         // 0 = driver chooses the best fit
         public string DesktopName;                      // null = normal; tests: hidden desktop
@@ -421,6 +424,9 @@ namespace DeCheLan
         public bool AddrAsked;                          // the same once more for the service of 0.3.6, which makes entering a group quick
         public string Language;                         // "vi", "en" ... as the files in src\lang; null = not decided yet (first start)
         public bool CloseQuits, TrayTold;               // the X of the window ends the program (else it hides next to the clock); the player was told once where it went
+        public string HelpSaid;                         // which help was offered already (GameHelp), "borderless,cnc"
+        public int SlowUps;                             // how often the game came up slowly since the last offer
+        public bool UseDdraw;                           // the player let us install cnc-ddraw
         public bool PathAsked;                          // Windows was asked once for the path service (IPathService); never again by itself
     }
 
@@ -463,6 +469,7 @@ namespace DeCheLan
         public bool PathMissing, PathBusy;              // PathMissing: the group network is there, the path service is not (a button on the setup page)
         public List<Person> People = new List<Person>();        // everybody else with the client open in this network
         public RoomInvite InviteAsk;                    // somebody invites; null = nobody
+        public HelpAsk HelpAsk;                         // an offer because the game does not open or is slow (IAppHelp); null = none
         public DetourAsk DetourAsk;                     // a question about a detour (LinkRules.AskFor); null = none
         public bool CanStart;                           // host: the start button works
         public string StartHint;                        // why it does not work yet / what will happen

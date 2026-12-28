@@ -96,6 +96,10 @@
           <RadioButton x:Name="ModeBorderless" GroupName="disp" Grid.Column="4" Style="{DynamicResource Seg}" Height="36" Content="Không viền"/>
         </Grid>
         <TextBlock x:Name="DisplayHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
+        <DockPanel x:Name="DdrawRow" Margin="0,10,0,0" Visibility="Collapsed">
+          <Button x:Name="DdrawRemove" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Height="32" Margin="12,0,0,0" Content="Gỡ cnc-ddraw"/>
+          <TextBlock Style="{DynamicResource Muted}" VerticalAlignment="Center" Text="Game đang vẽ hình bằng cnc-ddraw của FunkyFr3sh, cài thêm vì DirectDraw của Windows không mở được game."/>
+        </DockPanel>
 
         <TextBlock Style="{DynamicResource H3}" Text="Khi bấm X để đóng cửa sổ" Margin="0,20,0,0"/>
         <Grid Margin="0,6,0,0">

@@ -261,6 +261,7 @@ static partial class CoreTest
         {
             s = Room("An", "Binh", "Chi"); a = s.Clients[0]; b = s.Clients[1]; c = s.Clients[2];
             StartNew(s); s.Run(65000); foreach (Client x in s.Clients) x.Game.Stats = Num(x, 64000, 2); s.Run(1000);
+            if (who == "guest") { Client q = b; b = c; c = q; }        // Chi sits in team 1 like An: number 2
             Client gone = who == "host" ? a : b, stays = who == "host" ? b : a; int n = who == "host" ? 1 : 2;
             gone.App.LeaveRoom(); s.Settle(); s.Run(3000);
             Check(gone.S.Stats != null && gone.S.StatsShow == 1 && gone.S.Stats.Players[n - 1].Result == 2 && gone.S.Page == Page.Home, who + " leaves the room in a match: lost, sees the numbers");
@@ -365,7 +366,7 @@ static partial class CoreTest
             foreach (Client x in s.Clients) if (x != gone)
             {
                 List<MatchStats> h = x.App.History();
-                Check(h.Count == 1 && h[0].Players[0].Id == codes[0] && h[0].Players[1].Id == codes[1], x.Name + " has the match with the codes of the players: " + (h.Count == 0 ? "none" : h[0].Players[0].Id + " " + h[0].Players[1].Id));
+                Check(h.Count == 1 && h[0].Players[0].Id == codes[0] && h[0].Players[1].Id == codes[2], x.Name + " has the match with the codes of the players: " + (h.Count == 0 ? "none" : h[0].Players[0].Id + " " + h[0].Players[1].Id));
             }
 
             MatchStats m8 = Two(12, 0, 1, 5, "x1", "y1", "x2", "y2", "x3", "y3", "x\"4\u1ea1", "y4");
@@ -429,7 +430,7 @@ static partial class CoreTest
         Check(put("1:1:1 2:5:2 3:2:1 4:6:2") == "1234----/5" && put("1:1:0 2:5:0") == "12------/5", "places in a save by colour: " + put("1:1:1 2:5:2 3:2:1 4:6:2"));
         Check(put("1:1:1 2:2:2 3:3:1 4:4:2") == "1234----/2" && put("1:1:0 2:2:0") == "12------/2" && put("1:3:0 2:1:1 3:2:1") == "213-----/1", "older colours: the sides side by side: " + put("1:3:0 2:1:1 3:2:1"));
         Check(put("1:1:1 2:0:2") == "12------/2" && put("1:1:1 2:1:1 3:2:2 4:3:2") == "1324----/2" && put("1:1:0 2:2:0 3:6:0") == "1-23----/2", "colours not known, shared, three sides: " + put("1:1:0 2:2:0 3:6:0"));
-        Check(a.Game.Options.CreatesSession && !b.Game.Options.CreatesSession && b.Game.Options.HostIp == "10.0.0.1" && c.Game.Options.ExpectedNumber == 3, "launch options (creator, address, order)");
+        Check(a.Game.Options.CreatesSession && !b.Game.Options.CreatesSession && b.Game.Options.HostIp == "10.0.0.1" && c.Game.Options.ExpectedNumber == 2, "launch options (creator, address, order)");
 
         s.Run(70000);
         Check(a.S.Game.Saves.Count == 2 && a.S.Saves.Count == 2, "two autosaves after 70 s (" + a.S.Game.Saves.Count + "/" + a.S.Saves.Count + ")");
@@ -452,14 +453,14 @@ static partial class CoreTest
         int at = a.S.ResumeSave.WorldTimeMs;
         a.App.ResumeAfterDrop(); s.Settle();
         RoomState r2 = a.S.Room;
-        Check(r2.Mode == MatchMode.Load && r2.Save != null && r2.Save.Hash == a.S.ResumeSave.Hash && r2.Members[2].SavePlayer == 3 && r2.Members[1].Ready, "resume sets load, save, numbers and ready");
+        Check(r2.Mode == MatchMode.Load && r2.Save != null && r2.Save.Hash == a.S.ResumeSave.Hash && r2.Members[2].SavePlayer == 2 && r2.Members[1].Ready, "resume sets load, save, numbers and ready");
         Check(a.S.CanStart, "can start again: " + a.S.StartHint);
         a.App.StartMatch();
         Check(s.Until(delegate { return Phase(a) == RoomPhase.Playing && AllGames(s, GamePhase.Paused); }, 30000), "match loaded and paused on all; note: " + Note(a) + " / " + Last(a));
         Check(a.S.Room.Plan.Attempt == 2 && a.S.Room.Plan.MatchId == match, "same match, attempt 2");
         foreach (Client x in s.Clients)
         { MatchRecord r = x.Store.ReadMatch(match); Check(r.Attempt == 2 && r.DroppedAtMs == 0 && r.Past.Count == 1 && r.Past[0].Attempt == 1 && r.Past[0].DroppedAtMs == rec.DroppedAtMs, x.Name + " still knows the drop of attempt 1"); }
-        Check(c.Game.Options.LoadFile != null && c.Game.Options.LoadFile.EndsWith("_02_i.gmx") && c.Game.Options.LoadWorldPlayer == 3, "Chi got the file from the host and loads as player 3: " + c.Game.Options.LoadFile);
+        Check(c.Game.Options.LoadFile != null && c.Game.Options.LoadFile.EndsWith("_02_i.gmx") && c.Game.Options.LoadWorldPlayer == 2, "Chi got the file from the host and loads as player 2: " + c.Game.Options.LoadFile);
         Check(a.S.Game.WorldTimeMs == at, "clock is the one of the save");
         b.App.SetPaused(false);
         Check(s.Until(delegate { return AllGames(s, GamePhase.Playing); }, 2000), "one F3 resumes all");
@@ -590,6 +591,42 @@ static partial class CoreTest
         Check(Note(a).Contains("Binh") && Note(a).Contains("2 lần"), "clear text: " + Note(a));
         Check(s.Until(delegate { return AllGames(s, GamePhase.Closed); }, 2000), "all games closed after the failure");
 
+        // 0.3.9: one slow PC does not keep the others out; first his game opens slowly, then only his short way into the lobby fails
+        for (int how = 0; how < 2; how++)
+        {
+            s = Room("An", "Binh", "Chi", "Dung"); a = s.Clients[0]; b = s.Clients[1];
+            if (how == 0) b.Game.SlowMenuMs = 50000; else b.Game.WalkJoins = 1;
+            a.App.StartMatch();
+            Check(s.Until(delegate { return s.Clients[2].S.Game.Phase == GamePhase.InLobby && s.Clients[3].S.Game.Phase == GamePhase.InLobby; }, 25000) && b.S.Game.Phase != GamePhase.InLobby, "the others are in before the slow one");
+            s.Run(1500); Check(Note(a).Contains("đợi") && Note(a).Contains("Binh"), "all see who is waited for: " + Note(a));
+            Check(s.Until(delegate { return AllGames(s, GamePhase.InLobby); }, 60000), "the slow one is in as the last: " + Note(a));
+            Check(b.Game.Calls.FindAll(delegate(string x) { return x == "launch"; }).Count == 1, "without a second start of his game");
+        }
+        // the order in the lobby of the game: team 1 from the top, then team 2
+        s = Room("An", "Binh", "Chi", "Dung", "Em", "Phu", "Giang", "Hoa"); a = s.Clients[0]; a.App.StartMatch(); s.Run(500);
+        string row = ""; foreach (string id in a.S.Room.Plan.Order) row += CoreUtil.FindMember(a.S.Room, id).Seat;
+        Check(row == "13572468" && string.Join(",", a.S.Room.Plan.Colours.ConvertAll(delegate(int q) { return q.ToString(); }).ToArray()) == "1,2,3,4,5,6,7,8", "team 1 goes in first, colours 1 to 8 in that order: " + row);
+        // all come in at the same time, each into the row of his colour
+        Check(s.Until(delegate { return s.Clients.FindAll(delegate(Client q) { return q.S.Game.Phase == GamePhase.Joining; }).Count == 7; }, 10000), "seven come in at the same time");
+        Check(s.Until(delegate { return AllGames(s, GamePhase.InLobby); }, 5000), "all are in: " + Note(a));
+        foreach (Client q in s.Clients) { int c = MatchRules.ColourOfSeat(CoreUtil.FindMember(a.S.Room, q.S.MyId).Seat); Check(q.Game.Row == c && q.Game.Options.Colour == c, q.Name + " sits in the row of his colour: " + q.Game.Row + "/" + c); }
+        // colour 2 is late: nobody else gets row 2
+        s = Room("An", "Binh", "Chi", "Dung"); a = s.Clients[0]; s.Clients[2].Game.SlowMenuMs = 40000; a.App.StartMatch();
+        Check(s.Until(delegate { return s.Clients[1].S.Game.Phase == GamePhase.InLobby && s.Clients[3].S.Game.Phase == GamePhase.InLobby; }, 10000) && s.Clients[1].Game.Row == 5 && s.Clients[3].Game.Row == 6, "row 2 stays free: " + s.Clients[1].Game.Row + " " + s.Clients[3].Game.Row);
+        Check(s.Until(delegate { return AllGames(s, GamePhase.InLobby); }, 40000) && s.Clients[2].Game.Row == 2, "and the late one gets it: " + s.Clients[2].Game.Row);
+        // a PC where the game does not open at all: one more try, then a text that says what to do
+        s = Room("An", "Binh", "Chi"); a = s.Clients[0]; b = s.Clients[1]; b.Game.FailStarts = 1; a.App.StartMatch();
+        Check(s.Until(delegate { return AllGames(s, GamePhase.InLobby); }, 20000), "the second start works: " + Note(a));
+        a.App.AbortStart(); s.Run(2000); b.Game.FailStarts = 9; a.App.StartMatch();
+        Client chi = s.Clients[2];
+        Check(s.Until(delegate { return Note(a).Contains("chưa vào được") && Note(a).Contains("Binh") && a.S.Game.Phase == GamePhase.InLobby && chi.S.Game.Phase == GamePhase.InLobby; }, 20000), "Binh cannot open the game: the others stay in the lobby: " + Note(a));
+        s.Run(200000); Check(Phase(a) == RoomPhase.Preparing && chi.S.Game.Phase == GamePhase.InLobby, "for as long as they like");
+        s.Games.StartInGame(a.S.Room.Plan.SessionName);
+        Check(s.Until(delegate { return Phase(a) == RoomPhase.Playing; }, 10000) && a.S.Room.Plan.Order.Count == 2 && a.S.Room.Plan.Colours.Count == 2, "they play without him: " + Note(a));
+        s.Run(65000); Check(Phase(a) == RoomPhase.Playing && a.S.Game.Saves.Count > 0 && b.S.Game.Phase == GamePhase.Closed, "nothing stops their match, his game is closed: " + b.S.Game.Phase + " " + Phase(a));
+        s = Room("An", "Binh"); a = s.Clients[0]; b = s.Clients[1]; b.Game.FailStarts = 9; a.App.StartMatch(); s.Run(1000);
+        Check(s.Until(delegate { return Phase(a) == RoomPhase.Waiting; }, 10000) && Note(a).Contains("Máy của Binh không mở được game") && Note(a).Contains("rời phòng"), "clear text: " + Note(a));
+
         // everybody chooses civilisations in the game, then somebody goes out of it: the one with the key, then another one
         for (int who = 0; who < 2; who++)
         {
@@ -619,12 +656,11 @@ static partial class CoreTest
         Check(v.Until(delegate { return AllGames(v, GamePhase.InLobby); }, 90000), "all are in the lobby of the game"); v.Run(1000);
         a.Game.Report(GamePhase.Loading); v.Run(3000); a.Game.Report(GamePhase.InLobby); v.Run(130000);
         Check(Phase(a) == RoomPhase.Preparing && AllGames(v, GamePhase.InLobby) && Note(a).Contains("Chọn quân"), "a look at the settings ends nothing: " + Note(a));
-        // Chi's client could not choose colour 2 and he has the 1 of An
-        v.Clients[2].Game.Number(1); v.Run(1000);
-        Check(Note(a).Contains("An") && Note(a).Contains("Chi") && Note(a).Contains("cùng số 1"), "the same number is told: " + Note(a));
-        v.Clients[2].Game.Number(3); v.Run(1000); Check(Note(a).Contains("Chọn quân"), "a free number is fine");
-        v.Clients[2].Game.Number(1); v.Run(1000); v.Games.StartInGame(a.S.Room.Plan.SessionName);
-        Check(v.Until(delegate { return Phase(a) == RoomPhase.Waiting && AllGames(v, GamePhase.Closed); }, 4000) && Note(a).Contains("cùng số 1"), "such a match is not played: " + Note(a));
+        // Chi has the number of An: that is up to the players, nothing is said and the match goes on
+        v.Clients[2].Game.Number(1); v.Run(1000); Check(Note(a).Contains("Chọn quân"), "the same number: no word about it: " + Note(a));
+        v.Games.StartInGame(a.S.Room.Plan.SessionName);
+        Check(v.Until(delegate { return Phase(a) == RoomPhase.Playing; }, 10000), "and the match is played: " + Note(a));
+        v = Room("An", "Binh", "Chi"); a = v.Clients[0]; b = v.Clients[1];
         // a crash while all load: nobody goes on in a match the room does not know of
         v.Clients[2].Game.Number(0); a.App.StartMatch();
         Check(v.Until(delegate { return AllGames(v, GamePhase.InLobby); }, 90000), "all are in the lobby of the game, started again at once");
@@ -645,11 +681,65 @@ static partial class CoreTest
         Check(u.Clients[1].S.IsHost && u.Clients[1].S.Room.Members.FindAll(delegate(Member m) { return m.Online; }).Count == 2, "the next one has the key");
     }
 
+    const string NoDdraw = "Game vừa mở đã tự tắt, nó báo: \"Could not initialize graphics system. Make sure that your video card and driver are compatible with DirectDraw.\" (mã 0, file EMPIRESX.EXE). Hãy thử mở game bằng tay trên máy này xem có lên không.";
+    static string Offer(Client c) { return c.S.HelpAsk == null ? null : c.S.HelpAsk.Key; }
+
+    /// <summary>n starts that end with this error; back in the waiting room afterwards.</summary>
+    static void FailStarts(Sim s, Client c, int n, string error)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            c.App.StartMatch(); s.Until(delegate { return CoreUtil.IsGameAlive(c.Game.Status.Phase); }, 20000);
+            if (error != null) c.Game.FailNow(error); s.Settle();
+            if (Phase(c) != RoomPhase.Waiting) { c.App.AbortStart(); s.Settle(); }
+            c.Game.Close(); s.Run(3000);
+        }
+    }
+
+    static void HelpOffers()
+    {
+        Console.WriteLine("help for a PC whose DirectDraw does not work, or is slow");
+        Check(GameHelp.Next(1, 1, false, true, DisplayMode.Full, null) == null, "once is nothing");
+        Check(GameHelp.Next(2, 0, false, true, DisplayMode.Full, null) == "xarena" && GameHelp.Next(2, 0, false, false, DisplayMode.Full, null) == "cnc", "XArena first, a download only without it");
+        Check(GameHelp.Next(2, 0, false, true, DisplayMode.Full, "xarena") == null && GameHelp.Next(2, 0, true, false, DisplayMode.Full, null) == null, "asked once; not when it is there");
+        Check(GameHelp.Next(0, 2, false, true, DisplayMode.Full, null) == "borderless" && GameHelp.Next(0, 2, false, true, DisplayMode.Borderless, "borderless") == "xarena", "slow: borderless, then XArena");
+        Check(GameHelp.Next(0, 9, false, false, DisplayMode.Borderless, "borderless") == null, "slow never leads to a download");
+
+        Sim s = Room("An"); Client a = s.Clients[0]; FakeDdraw f = new FakeDdraw(); a.App.UseDdraw(f);
+        FailStarts(s, a, 1, NoDdraw); Check(Offer(a) == null, "nothing after one failure");
+        a.App.StartMatch(); Check(s.Until(delegate { return a.Game.Status.Phase == GamePhase.InLobby; }, 60000), "the next start works"); a.App.AbortStart(); s.Settle(); a.Game.Close(); s.Run(3000);
+        FailStarts(s, a, 1, NoDdraw); Check(Offer(a) == null, "one more, but it worked in between");
+        FailStarts(s, a, 1, NoDdraw); Check(Offer(a) == "cnc" && f.Installs == 0, "offered after two in a row, nothing fetched yet: " + Offer(a));
+        f.Fails = "Không tải được cnc-ddraw. Kiểm tra mạng rồi thử lại sau."; a.App.AnswerHelp("cnc", true); s.Settle(); Check(f.Installs == 1 && !a.Settings.Value.UseDdraw && Offer(a) == null, "failed download: said, not tried again by itself");
+        f.Fails = null; FailStarts(s, a, 2, NoDdraw); a.App.AnswerHelp("cnc", true); s.Settle(); Check(f.Installs == 2 && a.Settings.Value.UseDdraw, "offered again, installed");
+        FailStarts(s, a, 2, NoDdraw); Check(a.Game.Options.OwnDdraw && Offer(a) == null, "the game starts with it, nothing more is offered");
+        f.There = false; FailStarts(s, a, 1, null); Check(!a.Game.Options.OwnDdraw && f.Installs == 2 && a.Notices[a.Notices.Count - 1] != null && a.Notices.Exists(delegate(string t) { return t.Contains("Không dùng cnc-ddraw"); }), "file taken away: said, not used, not fetched again");
+        a.App.RemoveDdraw(); s.Settle(); Check(!a.Settings.Value.UseDdraw, "removed");
+
+        s = Room("Chi"); Client c = s.Clients[0]; c.App.UseDdraw(new FakeDdraw());
+        c.App.StartMatch(); s.Until(delegate { return c.Game.Status.Phase == GamePhase.InLobby; }, 60000); c.Game.Slow(); s.Settle(); c.Game.Slow(); s.Settle();
+        Check(Offer(c) == null && c.Settings.Value.SlowUps == 2, "slow twice: no question while the game is open");
+        c.App.AbortStart(); s.Settle(); c.Game.Close(); s.Run(3000); Check(Offer(c) == "borderless", "then it is offered: " + Offer(c));
+        c.App.AnswerHelp("borderless", false); s.Settle(); Check(Offer(c) == null && c.Settings.Value.Display == DisplayMode.Full && c.Settings.Value.HelpSaid == "borderless", "no is no");
+        c.App.RemoveDdraw(); s.Settle(); c.App.StartMatch(); s.Until(delegate { return c.Game.Status.Phase == GamePhase.InLobby; }, 60000); c.Game.Slow(); c.Game.Slow(); s.Settle(); c.App.AbortStart(); s.Settle(); c.Game.Close(); s.Run(3000);
+        c.App.AnswerHelp("borderless", true); s.Settle(); Check(c.Settings.Value.Display == DisplayMode.Borderless, "yes changes the display");
+    }
+
+    static void HelpXArena()
+    {
+        Console.WriteLine("help: the folder of XArena");
+        Sim s = new Sim(); FakeSetupService.NextXArena = "X:\\XArena\\Game\\AoE-HD";
+        Client a = s.Add("An"); FakeSetupService.NextXArena = null; a.App.UseDdraw(new FakeDdraw()); a.App.GoHome(); s.Settle(); a.App.CreateRoom("P"); s.Run(1000);
+        FailStarts(s, a, 2, NoDdraw); Check(Offer(a) == "xarena", "offered instead of a download: " + Offer(a));
+        a.App.AnswerHelp("xarena", true); s.Run(1000); Check(a.Settings.Value.GameDir == "X:\\XArena\\Game\\AoE-HD" && Offer(a) == null, "the folder is changed: " + a.Settings.Value.GameDir);
+        FailStarts(s, a, 2, NoDdraw); Check(Offer(a) == null, "it has cnc-ddraw already: nothing more is offered");
+    }
+
     static int Main()
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         DateTime t0 = DateTime.UtcNow;
-        Action[] all = new Action[] { LanguageTest, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang };
+        Action[] all = new Action[] { LanguageTest, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang };
         foreach (Action test in all)
         {
             try { test(); }

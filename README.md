@@ -1,62 +1,78 @@
 # HLTPlay
 
-Client Windows để vài người bạn chơi **Age of Empires 1 (Rise of Rome)** với nhau qua mạng LAN ảo, và **chơi tiếp được trận đang dở** khi có người rớt mạng hay văng game.
+A small Windows client for playing **Age of Empires 1: The Rise of Rome** with friends over a virtual LAN. When somebody loses the connection or the game crashes, the whole room can **continue the same match**.
 
-*A small Windows client to play Age of Empires 1 (Rise of Rome) with friends over a virtual LAN, and to continue a match after a crash or a lost connection. The interface is in Vietnamese; code comments and most of the notes in `docs/` are in English.*
+The interface is available in English and Vietnamese.
 
-![Phòng chờ](docs/client.png)
+![The waiting room](docs/client.png)
 
-**Tải bản chạy sẵn:** https://hieulaptop.host/aoe/
+**Download:** https://hieulaptop.host/aoe/ or the [releases](https://github.com/hieus207/hltplay/releases) page. It is one exe, there is nothing to install.
 
-## Làm được gì
-- Tạo phòng, mời bạn trong nhóm, bấm Bắt đầu là game trên mọi máy tự mở và vào chung một phòng.
-- Đội và màu theo chỗ ngồi: đội 1 màu 1 đến 4, đội 2 màu 5 đến 8.
-- Tự lưu mỗi 30 giây và lưu ngay khi có người rớt. Cả phòng nạp lại đúng lúc đó rồi đánh tiếp.
-- Bản HD và bản R2R chơi chung được khi cùng bộ dữ liệu quân.
-- Thống kê sau trận, lịch sử đấu.
-- Bấm X thì client xuống khay hệ thống, vẫn ở trong nhóm và nhận lời mời. Đổi được trong Cài đặt.
-- Mạng LAN ảo dùng ZeroTier, vào nhóm bằng một mã ngắn. Dùng LAN thật hay mạng ảo khác cũng được.
+## Features
+- Create a room, invite friends, press Start: the game opens on every PC and everybody lands in the same in-game lobby.
+- Team and colour follow the seat: team 1 has colours 1 to 4, team 2 has colours 5 to 8. All players join at the same time, each in the row of their colour.
+- The match is saved every 30 seconds, and at once when a player drops. The room loads that moment again and plays on.
+- The HD and R2R versions can play together when they use the same unit data.
+- Network map with the ping between all players. A weak connection can go through another player in the room, if that player agrees.
+- Statistics after each match and a match history.
+- Closing the window keeps HLTPlay in the system tray, so invitations still arrive. This can be changed in the settings.
+- The virtual LAN uses ZeroTier and is joined with a short group code. A real LAN or another virtual LAN works too.
 
-## Cần có
-- Windows 10 hoặc 11.
-- Bản Age of Empires: Rise of Rome của bạn (HD 0.5 hoặc R2R). **Trong repo này không có file nào của game.** Bản Definitive Edition không dùng được.
+## Requirements
+- Windows 10 or 11.
+- Your own copy of Age of Empires: The Rise of Rome (HD 0.5 or R2R). **This repository contains no game files.** The Definitive Edition is not supported.
 
-## Client làm gì trên máy bạn
-- **Không sửa file game.** Phần lưu và nạp trận được đưa vào bộ nhớ của game do chính client mở, tắt game là hết.
-- Quyền quản trị chỉ hỏi khi bạn bấm cài mạng của nhóm, hoặc bấm sửa mục thiếu trong Cài đặt (DirectPlay, tường lửa). Ai đã có mạng của nhóm từ bản 0.2.8 trở về trước thì được hỏi một lần khi mở bản mới.
-- ZeroTier được tải từ trang của ZeroTier, đúng mã SHA-256 ghi trong code mới cài. Đi cùng là dịch vụ Windows nhỏ `DeCheLanPath`, chạy quyền hệ thống và chỉ bật khi cần: nó gắn địa chỉ cho card mạng của nhóm, và cho gói tin đi vòng qua máy một người trong phòng khi hai máy nối trực tiếp bị chậm. Bấm "Gỡ mạng của nhóm" thì dịch vụ này được gỡ theo.
-- Client hỏi `hieulaptop.host/aoe/version.json` để biết có bản mới. Bản cập nhật phải đúng chữ ký mới được thay vào.
-- Kết quả trận chỉ nằm trên máy bạn. Chỉ khi bạn tự dán link của nhóm thì trận 4v4 mới được gửi tới trang đó.
-- Ai có mã nhóm thì chung mạng LAN với máy bạn, nên chỉ gửi mã cho người quen.
+## What it does on your PC
+- **It does not change game files.** Saving and loading are added in the memory of the game that HLTPlay itself started, and are gone when the game closes.
+- It asks for administrator rights only when you install the group network or fix a missing item in the settings (DirectPlay, firewall). PCs that got the group network from version 0.2.8 or older are asked once more.
+- ZeroTier is downloaded from its own site, and installed only when it matches the SHA-256 in the source code. With it comes a small Windows service, `DeCheLanPath`. It runs with system rights and only when needed: it gives the group's network card its address and passes traffic on for two players with a bad direct connection. Leaving the group network with "Remove group network" removes the service too.
+- It asks `hieulaptop.host/aoe/version.json` for new versions. An update is accepted only with a valid signature.
+- The first start asks `www.cloudflare.com/cdn-cgi/trace` which country your connection is in, to choose between English and Vietnamese.
+- Match results stay on your PC. 4v4 results are sent to your group's web page only if you paste its link yourself.
+- Everybody with your group code is in one LAN with your PC. Share it only with people you know.
 
-## Tự biên dịch
-Không cần cài gì thêm, dùng trình biên dịch C# có sẵn trong Windows (.NET Framework 4):
+### When the game does not open
+On some PCs the DirectDraw of Windows cannot start the game ("Could not initialize graphics system"). When that happens twice in a row, HLTPlay asks before it does anything:
+- If XArena is on the PC, it offers to use that game folder, which already contains [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw).
+- If not, it offers to download cnc-ddraw 7.1.0.0 (MIT licence) from its author's GitHub release. Only the exact file with the SHA-256 in the source code is used. It is kept in `%LOCALAPPDATA%\DeCheLAN\ddraw`, is used only by games that HLTPlay starts, and can be removed in the settings. cnc-ddraw is not part of HLTPlay.
+
+### Windows warnings
+The exe has no code signing certificate, so SmartScreen may warn you on the first start. Each release lists its SHA-256, which you can compare:
+
+```
+certutil -hashfile HLTPlay-0.3.12.exe SHA256
+```
+
+If the value is different, do not run the file.
+
+## Build it yourself
+Nothing has to be installed: the C# compiler that comes with Windows (.NET Framework 4) is enough.
 
 ```
 build.cmd
 ```
 
-Ra file `build\DeCheLAN.exe` (tên cũ của chương trình). Kiểm tra phần lõi, không cần game:
+This makes `build\DeCheLAN.exe` (the old name of the program). To test the core without the game:
 
 ```
 tests\core\run.cmd
 ```
 
-## Mã nguồn
-| Thư mục | Nội dung |
+## Source code
+| Folder | Contents |
 |---|---|
-| `src/core` | Phòng, vào trận, chơi tiếp, cập nhật |
-| `src/game` | Mở và điều khiển game, tự lưu, nạp trận |
-| `src/net` | Kết nối giữa các máy trong phòng |
-| `src/vlan` | Mạng LAN ảo (ZeroTier) |
-| `src/setup` | Kiểm tra máy, thư mục game, bản lưu |
-| `src/ui` | Giao diện WPF |
+| `src/core` | Rooms, starting and continuing matches, updates |
+| `src/game` | Starting and controlling the game, saving, loading |
+| `src/net` | Connections between the PCs in a room |
+| `src/vlan` | Virtual LAN (ZeroTier) |
+| `src/setup` | Checks of the PC, game folder, saved matches |
+| `src/ui` | WPF interface |
 
-`docs/FLOWS.md` mô tả các bước vào trận và chơi tiếp, `docs/FACTS.md` ghi những gì đã đo được về game. Code dùng C# 5 để biên dịch được bằng trình có sẵn của Windows.
+`docs/FLOWS.md` describes how a match is started and continued. `docs/FACTS.md` lists what has been measured about the game. The code is C# 5, so that the compiler in Windows can build it.
 
-Ngôn ngữ nằm trong `src/lang/` (`vi.json`, `en.json`), mỗi dòng một câu: bên trái là câu trong chương trình, bên phải là chữ hiện ra. Thêm ngôn ngữ thì thêm một file, ví dụ `de.json`. `py tests/lang/check.py` cho biết file nào còn thiếu câu.
+The languages are in `src/lang/` (`vi.json`, `en.json`), one sentence per line: on the left the sentence in the program, on the right the text that is shown. To add a language, add a file such as `de.json`. `py tests/lang/check.py` lists missing sentences.
 
-## Giấy phép
+## Licence
 [MIT](LICENSE).
 
-Dự án của người chơi, không liên quan tới Microsoft. Age of Empires là nhãn hiệu của Microsoft Corporation.
+This is a fan project and is not affiliated with Microsoft. Age of Empires is a trademark of Microsoft Corporation.

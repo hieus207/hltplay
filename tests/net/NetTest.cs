@@ -116,6 +116,27 @@ static class NetTest
             // create, find, join
             a.S.CreateRoom("Phòng thử", "n", Me("An"));
             Check(Wait(2000, delegate { return a.S.Room != null && a.S.IsHost; }), "A tạo phòng");
+            // a network without broadcast: a fresh start finds the room by the file of the addresses met before
+            string kf = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "known-test.txt");
+            File.WriteAllText(kf, "rubbish\n127.0.0.1:47901\t2026-12-01\n");
+            using (RoomService k = new RoomService(log, new RoomOptions { Name = "k", RoomPort = 0, DiscoveryPort = 47909, TickMs = 50, QueryMs = 300, KnownFile = kf }))
+            {
+                k.Start("testk0000000000000000", "127.0.0.1"); k.RefreshRooms();
+                Check(Wait(3000, delegate { return k.Rooms.Count == 1; }), "mở lại chương trình: thấy phòng nhờ địa chỉ từng gặp");
+            }
+            File.Delete(kf);
+            // somebody floods the network with addresses: the list stays short, the file is written once, the player's own addresses stay
+            NetDiscovery f = new NetDiscovery(new RoomOptions { Name = "f", DiscoveryPort = 47910, KnownFile = kf, ProbeAddresses = new List<string> { "10.9.9.9" } }, new NetLog(log, "f"), delegate { return false; });
+            for (int i = 0; i < 20000; i++) f.Met("29." + (i >> 16) + "." + ((i >> 8) & 255) + "." + (i & 255));
+            Check(!File.Exists(kf) && f.Counts()[0] == NetDiscovery.KnownMax && f.Counts()[1] == 64 && f.Asks("10.9.9.9"), "20000 địa chỉ lạ: danh sách có giới hạn, không ghi đĩa liên tục, địa chỉ của người chơi còn nguyên");
+            f.Close(); Check(File.ReadAllLines(kf).Length == NetDiscovery.KnownMax, "đóng chương trình thì ghi danh sách một lần"); File.Delete(kf);
+            MemberStatus lt = new MemberStatus { Error = "a\nb" + new string('x', 5000), Step = null }; NetState.ShortTexts(lt);
+            Check(lt.Error.Length == 500 && lt.Error.StartsWith("a bx") && lt.Step == null, "lỗi do máy khác gửi: một dòng, có giới hạn");
+            // A tells B who else is there
+            List<string> met = new List<string>(); NetPeople q = new NetPeople(1, delegate { }, delegate(string ip) { return ip.StartsWith("29."); });
+            q.SetMe(new Person { Id = "bbbbbbbbbbbb", Nickname = "B" }); q.Met = delegate(string ip, bool heard) { met.Add(ip + heard); };
+            q.Handle(new WDisc { t = "p", know = "29.1.1.1,8.8.8.8,xx", who = new WPerson { id = "aaaaaaaaaaaa", nick = "A" } }, new System.Net.IPEndPoint(System.Net.IPAddress.Parse("29.2.2.2"), 5), 1000);
+            Check(string.Join(" ", met.ToArray()) == "29.2.2.2True 29.1.1.1False", "máy khác mách địa chỉ: chỉ nhận địa chỉ cùng mạng: " + string.Join(" ", met.ToArray()));
             int portA = a.S.Port;
             b.S.AddProbeAddress("127.0.0.1:47901");
             b.S.RefreshRooms();

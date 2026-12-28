@@ -96,7 +96,7 @@ namespace DeCheLan
             _meAck = w.ack;
             if (_meAck >= _meN) _mine = null;
             _resyncAsked = false;
-            foreach (Member m in _state.Members) if (m.Id != _memberId) _disc.AddProbe(m.Ip);
+            foreach (Member m in _state.Members) if (m.Id != _memberId) _disc.Met(m.Ip);
         }
 
         void ApplyDelta(WDelta d)
@@ -126,7 +126,7 @@ namespace DeCheLan
                     if (wm.a.Status == null) wm.a.Status = new MemberStatus();
                     wm.a.Status.Saves = i >= 0 ? _state.Members[i].Status.Saves : new List<SaveInfo>();
                     if (i >= 0) _state.Members[i] = wm.a;
-                    else { _state.Members.Add(wm.a); i = _state.Members.Count - 1; if (wm.id != _memberId) _disc.AddProbe(wm.a.Ip); }
+                    else { _state.Members.Add(wm.a); i = _state.Members.Count - 1; if (wm.id != _memberId) _disc.Met(wm.a.Ip); }
                 }
                 if (wm.hs) _state.Members[i].Status.Saves = wm.s ?? new List<SaveInfo>();
                 if (wm.port >= 1 && wm.port <= 65535) _ports[wm.id] = wm.port;

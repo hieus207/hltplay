@@ -245,7 +245,7 @@ namespace DeCheLan
                 StartCheck c = MatchRules.Evaluate(_room, _myId);
                 s.CanStart = c.Can && _isHost;
                 s.StartHint = c.Hint;
-                s.LinkWarn = _linkSaid; s.DetourAsk = _ask;
+                s.LinkWarn = _linkSaid; s.DetourAsk = _ask; s.HelpAsk = HelpNow();
                 if (_room.Phase == RoomPhase.Interrupted || (_room.Phase == RoomPhase.Waiting && _room.Plan != null))
                 {
                     MatchRules.ResumeChoice ch = MatchRules.ChooseResume(_room, _myId, _saves, _record);
@@ -382,10 +382,10 @@ namespace DeCheLan
             string dir = _set.GameDir;
             string saveDir = _set.SaveDir;
             bool wantFolders = _folders == null;
-            List<string> folders = null; string picked = null; SetupReport rep = null;
+            List<string> folders = null; string picked = null; SetupReport rep = null; List<GameInstall> xarena = null;
             Background("setup check", delegate
             {
-                if (wantFolders) folders = _setupSvc.FindGameFolders() ?? new List<string>();
+                if (wantFolders) { folders = _setupSvc.FindGameFolders() ?? new List<string>(); xarena = XArenaFolders(folders); }
                 if (string.IsNullOrEmpty(dir) && folders != null)
                     for (int i = 0; i < folders.Count && picked == null; i++)
                     {
@@ -397,7 +397,7 @@ namespace DeCheLan
             }, delegate
             {
                 _setupBusy = false;
-                if (folders != null) _folders = folders;
+                if (folders != null) { _folders = folders; _xarena = xarena; }
                 if (picked != null && string.IsNullOrEmpty(_set.GameDir))
                 {
                     _set.GameDir = picked; SaveSettings();
@@ -1075,6 +1075,7 @@ namespace DeCheLan
             Post(delegate
             {
                 if (!GameBusy && _game.Phase != GamePhase.Finished) { Tell("Game chưa mở.", CheckLevel.Warn); return; }
+                Tell("Đang đưa game lên, có thể mất vài giây. Không cần bấm lại.", CheckLevel.Ok);
                 Drv("BringToFront", delegate { _driver.BringToFront(); });
             });
         }

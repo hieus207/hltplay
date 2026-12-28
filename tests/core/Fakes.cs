@@ -289,10 +289,11 @@ namespace DeCheLan
         {
             GameInstall g = new GameInstall { Dir = dir, Kind = Kind };
             for (int i = 0; i < Groups.Count; i++)
-                g.Variants.Add(new GameVariant { ExePath = dir + "\\EMPIRESX.EXE", Kind = Kind, DataFile = "data\\empires.dat", DataGroup = Groups[i], Widths = new int[] { 1024, 1280 } });
+                g.Variants.Add(new GameVariant { ExePath = dir + "\\EMPIRESX.EXE", Kind = Kind, DataFile = "data\\empires.dat", DataGroup = Groups[i], HasCncDdraw = XArena != null && dir == XArena, Widths = new int[] { 1024, 1280 } });
             return g;
         }
-        public List<string> FindGameFolders() { return new List<string>(new string[] { "X:\\Fake\\AoE" }); }
+        public static string NextXArena; public string XArena = NextXArena;                           // a folder of XArena, which has cnc-ddraw
+        public List<string> FindGameFolders() { return new List<string>(XArena == null ? new string[] { "X:\\Fake\\AoE" } : new string[] { "X:\\Fake\\AoE", XArena }); }
         public SetupReport Check(string gameDir, string saveDir)
         {
             SetupReport r = new SetupReport { Game = Inspect(gameDir) };
@@ -475,7 +476,7 @@ namespace DeCheLan
         public static readonly FakeGames Shared = new FakeGames();
         public sealed class Session
         {
-            public string Name; public List<FakeGameDriver> In = new List<FakeGameDriver>();
+            public string Name; public List<FakeGameDriver> In = new List<FakeGameDriver>(); public Dictionary<FakeGameDriver, int> Rows = new Dictionary<FakeGameDriver, int>();
             public bool Started, Paused; public int ClockMs, StallMs, DropAtMs; public bool DropPending, Hold;
         }
         public readonly Dictionary<string, Session> Sessions = new Dictionary<string, Session>();
@@ -512,12 +513,25 @@ namespace DeCheLan
         }
     }
 
+    public sealed class FakeDdraw : IDdrawFile
+    {
+        public bool There; public string Fails; public int Installs;
+        public string Problem() { return There ? null : "no file"; }
+        public string Install(Action<int> percent) { Installs++; if (Fails != null) return Fails; There = true; return null; }
+        public void Remove() { There = false; }
+    }
+
     public class FakeGameDriver : IGameDriver, IGameStats
     {
+        public void Slow() { lock (_games) { _st.SlowUps++; Raise(); } }
+        public void FailNow(string text) { lock (_games) { _st.Error = text; Set(GamePhase.Failed, "x"); } }
         public MatchStats Stats { get; set; }
         readonly FakeGames _games;
         public FakeSaveStore Store;                     // where "the game" writes its saves
         public string Pc = "pc";
+        public int SlowMenuMs;                          // so much longer from the start of the game to "waiting for the turn"
+        public int FailStarts;                          // the next n starts: the game ends at once
+        public int WalkJoins;                           // the next n joins fall back to the menus of the game, 20 s
         public int HangJoins;                           // the next n joins never get into the lobby
         public string SyncSalt = "";                    // tests: make this PC differ
         public int NewMatchNumber;                      // tests: player number in a new match, 0 = join order
@@ -557,7 +571,7 @@ namespace DeCheLan
             if (_session == null) return;
             FakeGames.Session s = _session;
             _session = null;
-            s.In.Remove(this);
+            s.In.Remove(this); s.Rows.Remove(this);
             if (s.Started && s.In.Count > 0 && s.DropAtMs == 0) { s.StallMs = _games.StallAfterLossMs; s.DropPending = true; }
             if (s.In.Count == 0) _games.Sessions.Remove(s.Name);
         }
@@ -567,14 +581,16 @@ namespace DeCheLan
             _inPhase += ms;
             switch (_st.Phase)
             {
-                case GamePhase.Starting: if (_inPhase >= 500) Set(GamePhase.Menu, "Đang vào mục chơi mạng…"); break;
+                case GamePhase.Starting:
+                    if (_inPhase >= 500 && FailStarts > 0) { FailStarts--; _st.Error = "Game vừa mở đã tự tắt, nó báo: \"Could not initialize graphics system.\" (mã 0, file X.EXE). Hãy thử mở game bằng tay trên máy này xem có lên không."; Set(GamePhase.Failed, "Không thành công"); break; }
+                    if (_inPhase >= 500) Set(GamePhase.Menu, "Đang vào mục chơi mạng…"); break;
                 case GamePhase.Menu:
-                    if (_inPhase < 500) break;
+                    if (_inPhase < 500 + SlowMenuMs) break;
                     if (Options.CreatesSession)
                     {
                         _session = new FakeGames.Session { Name = Options.SessionName };
                         _games.Sessions[Options.SessionName] = _session;
-                        _session.In.Add(this);
+                        _session.In.Add(this); _session.Rows[this] = 1;
                         _st.LobbyPlayers = 1;
                         Set(GamePhase.InLobby, "Đã mở phòng trong game.");
                     }
@@ -582,10 +598,13 @@ namespace DeCheLan
                     break;
                 case GamePhase.Joining:
                     if (_hung || _inPhase < 1000) break;
+                    if (WalkJoins > 0) { WalkJoins--; SlowMenuMs = 20000; Set(GamePhase.Menu, "Đang vào mục chơi mạng…"); break; }
                     FakeGames.Session s;
                     if (!_games.Sessions.TryGetValue(Options.SessionName, out s) || s.Started)
                     { _st.Error = "Không thấy phòng trong game ở " + Options.HostIp + "."; Set(GamePhase.Failed, "Không vào được."); break; }
-                    _session = s; s.In.Add(this);
+                    int row = s.In.Count == 0 ? 0 : s.In[0].Options.Rows.Find(delegate(KeyValuePair<int, string> r) { return r.Value == Options.PlayerName && !s.Rows.ContainsValue(r.Key); }).Key;
+                    if (row == 0) { row = 1; while (s.Rows.ContainsValue(row)) row++; }        // the first free one, like the game
+                    s.Rows[this] = row; _session = s; s.In.Add(this);
                     foreach (FakeGameDriver d in s.In) d._st.LobbyPlayers = s.In.Count;
                     Set(GamePhase.InLobby, "Đã vào phòng trong game.");
                     break;
@@ -670,6 +689,7 @@ namespace DeCheLan
 
         public void SetPaused(bool paused) { lock (_games) { Calls.Add("pause " + paused); if (_session != null && _session.Started) _session.Paused = paused; } }
 
+        public int Row { get { lock (_games) return _session == null ? 0 : _session.Rows[this]; } }
         public void PrepareJoin(bool straight) { lock (_games) Calls.Add("list"); }
         public void HoldAfterDrop(bool pause, bool alone, string who) { lock (_games) Calls.Add("hold " + pause + " " + alone + " " + who); if (alone) Close(); else if (pause && _session != null) { if (_session.StallMs > 0) _session.Hold = true; else SetPaused(true); } }
         public void ForgetDrop() { lock (_games) if (_session != null) _session.DropAtMs = 0; }

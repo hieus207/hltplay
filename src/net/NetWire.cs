@@ -219,6 +219,7 @@ namespace DeCheLan.Net
         public int term;
         public int seat;
         public int n2;                          // members connected to the host
+        public string know;                     // p: addresses of others who are there now, "ip,ip": who meets one of the group finds all
         public WPerson who;                     // p, i, j: see NetPeople.cs
     }
 }
