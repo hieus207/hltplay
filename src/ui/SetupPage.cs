@@ -6,7 +6,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Path = System.Windows.Shapes.Path;
 
 namespace DeCheLan
@@ -108,6 +110,7 @@ namespace DeCheLan
             _fix.Click += delegate { _view.Do("FixSetup", delegate { _app.FixSetup(); }); };
             _go.Click += delegate
             {
+                if (_nick.Text.Trim().Length == 0) { _view.Do("AskNick", delegate { AskNick(true); }); return; }
                 CommitNick();
                 CommitSave();
                 _view.Do("GoHome", delegate { _app.GoHome(); });
@@ -115,6 +118,27 @@ namespace DeCheLan
         }
 
         void CloseQuits(bool on) { IAppTray t = _app as IAppTray; if (!_updating && t != null) _view.Do("SetCloseQuits " + on, delegate { t.SetCloseQuits(on); }); }
+
+        bool _asking;
+        /// <summary>Without a name nobody gets on: the box glows and says so, and the button at the bottom leads back to it.</summary>
+        void ShowNickAsk(bool on)
+        {
+            if (on == _asking) return;
+            _asking = on;
+            FrameworkElement glow = Ui.Find<FrameworkElement>(Root, "NickGlow"), ask = Ui.Find<FrameworkElement>(Root, "NickAsk");
+            glow.Visibility = ask.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            glow.BeginAnimation(UIElement.OpacityProperty, on && _view.Live ? new DoubleAnimation(1, 0.15, TimeSpan.FromMilliseconds(650)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever } : null);
+        }
+
+        void AskNick(bool shake)
+        {
+            if (!_view.Live) return;
+            _nick.BringIntoView(); _nick.Focus();
+            if (!shake) return;
+            DoubleAnimationUsingKeyFrames k = new DoubleAnimationUsingKeyFrames(); int i = 0;
+            foreach (double x in new double[] { 0, -9, 9, -7, 7, -4, 4, 0 }) k.KeyFrames.Add(new LinearDoubleKeyFrame(x, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(60 * i++))));
+            ((TranslateTransform)Ui.Find<FrameworkElement>(Root, "NickBox").RenderTransform).BeginAnimation(TranslateTransform.XProperty, k);
+        }
 
         void CommitNick()
         {
@@ -217,6 +241,7 @@ namespace DeCheLan
                     _save.Text = s.SaveDir ?? "";
                     _nick.Text = st.Nickname ?? "";
                     _dir.Text = st.GameDir ?? "";
+                    if (_nick.Text.Length == 0) Root.Dispatcher.BeginInvoke((Action)delegate { AskNick(false); }, DispatcherPriority.Input);
                 }
                 _title.Text = Lang.T(_first ? "Chào mừng đến HLTPlay" : "Cài đặt");
                 _sub.Text = Lang.T(_first
@@ -594,10 +619,11 @@ namespace DeCheLan
             else if (s.SetupBusy) { level = CheckLevel.Warn; hint = "Đang làm việc, chờ một chút…"; }
             else if (s.Setup.Items.Exists(delegate(CheckItem i) { return i.Level == CheckLevel.Bad; })) { level = CheckLevel.Warn; hint = "Vào chơi được. Còn mục đỏ nên sửa trước, bấm «Sửa giúp tôi»."; }
             else { level = CheckLevel.Ok; hint = "Mọi thứ đã sẵn sàng."; }
-            _go.IsEnabled = hasNick && gameOk && !s.SetupBusy;
+            _go.IsEnabled = !hasNick || (gameOk && !s.SetupBusy);           // without a name it leads to the name box
+            _go.Opacity = hasNick ? 1 : 0.6; ShowNickAsk(!hasNick);
             _goHint.Text = Lang.T(hint);
             _goIcon.Data = Ui.G(level == CheckLevel.Ok ? "IcOk" : "IcInfo");
-            _goIcon.Fill = Ui.B(level == CheckLevel.Ok ? "Ok" : (_go.IsEnabled ? "Warn" : "Ink2"));
+            _goIcon.Fill = Ui.B(level == CheckLevel.Ok ? "Ok" : (_go.IsEnabled || !hasNick ? "Warn" : "Ink2"));
         }
     }
 }

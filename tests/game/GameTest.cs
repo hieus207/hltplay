@@ -83,6 +83,18 @@ static class GameTest
         return r[0];
     }
 
+    /// <summary>Values measured in real games on 29/12: score screen in the running and in the paused match, "Quit Game", end of a match.</summary>
+    static void Leaving()
+    {
+        Check("score screen in the running match: still there", !GameRules.HasLeft("Achievements Screen", 4, 5));
+        Check("score screen in the paused match: still there", !GameRules.HasLeft("Achievements Screen", 4, 4));
+        Check("Quit Game: gone before the score screen", GameRules.HasLeft("Status Screen", 4, 3));
+        Check("Quit Game: score screen after it", GameRules.HasLeft("Achievements Screen", 0, 3));
+        Check("score screen after the end", GameRules.HasLeft("Achievements Screen", 5, 5));
+        Check("in the match", !GameRules.HasLeft("Game Screen", 4, 5) && !GameRules.HasLeft("Status Screen", 4, 5));
+        Check("back in the menu", GameRules.HasLeft("Main Menu", 0, 0));
+    }
+
     static void Rows()
     {
         List<KeyValuePair<int, string>> t = new List<KeyValuePair<int, string>>();
@@ -219,7 +231,7 @@ static class GameTest
         try
         {
             if (a.Length == 2 && a[0] == "bytes") Bytes(a[1]);
-            else if (a.Length == 1 && a[0] == "rows") Rows();
+            else if (a.Length == 1 && a[0] == "rows") { Rows(); Leaving(); }
             else if (a.Length == 2 && a[0] == "local") Local(a[1]);
             else { Console.WriteLine("GameTest bytes <file> | local <dir> | rows"); return 2; }
         }

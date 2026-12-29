@@ -34,7 +34,12 @@
       <!-- what the player tells us -->
       <StackPanel Grid.Row="1" Grid.Column="0">
         <TextBlock Style="{DynamicResource H3}" Text="Tên của bạn"/>
-        <TextBox x:Name="Nick" Margin="0,6,0,0" MaxLength="20" Height="36" FontSize="14" Tag="Tên bạn bè sẽ thấy trong phòng"/>
+        <Grid x:Name="NickBox" Margin="0,6,0,0">
+          <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+          <TextBox x:Name="Nick" MaxLength="20" Height="36" FontSize="14" Tag="Tên bạn bè sẽ thấy trong phòng"/>
+          <Border x:Name="NickGlow" Margin="-4" CornerRadius="6" BorderThickness="3" BorderBrush="{DynamicResource Warn}" IsHitTestVisible="False" Visibility="Collapsed"/>
+        </Grid>
+        <TextBlock x:Name="NickAsk" Text="▲ Gõ tên của bạn vào đây rồi mới vào sảnh được." Margin="0,9,0,0" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Warn}" Visibility="Collapsed"/>
 
         <TextBlock Style="{DynamicResource H3}" Text="Thư mục game Đế Chế" Margin="0,20,0,0"/>
         <Grid Margin="0,6,0,0">

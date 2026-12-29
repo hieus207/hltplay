@@ -468,6 +468,7 @@ namespace DeCheLan
         public bool PathOld;                            // with PathMissing: it is there, but from an older client
         public bool PathMissing, PathBusy;              // PathMissing: the group network is there, the path service is not (a button on the setup page)
         public List<Person> People = new List<Person>();        // everybody else with the client open in this network
+        public List<string> Quiet = new List<string>();         // PCs of the group network that are on, but not in HLTPlay: last name, "" = unknown (PeerNames)
         public RoomInvite InviteAsk;                    // somebody invites; null = nobody
         public HelpAsk HelpAsk;                         // an offer because the game does not open or is slow (IAppHelp); null = none
         public DetourAsk DetourAsk;                     // a question about a detour (LinkRules.AskFor); null = none

@@ -179,6 +179,9 @@ The id of the session is a hash of the session name, so every PC knows it; addre
   A click into another window while the game starts costs about 3 s more (minimised, opened again).
 - First loser ends the match: own result 2, or 5 with raw byte (4 s limit), or process ended with exit code 0 while playing. Not after a drop. `StatsRules.End` freezes numbers and marks
   the teams, "stats" with Final goes through the room, the earliest TimeMs wins, room back to Waiting. Tested with 3 real games: resignation and game closed, same table on all three.
+- **The score screen says nothing about the end** (up to 0.3.12 it did: a player who opened Menu > Achievements in the match "lost", the whole room was "over", the numbers stopped, and a later loss of the connection did not
+  pause the match any more). Measured on 29/12 with 3 real games, mode = `[game+0x1b0]`, state = `[comm+0x1558]`: score screen in the match = mode 4, state 5 (paused: 4), the clock runs on. "Quit Game" > Yes = `Status Screen` with state 3
+  after 0.6 s, `Achievements Screen` with mode 0 only 6 s later; the others see the kind of that player go from 2 to 3 at once. 6 s is more than `RemovedGraceMs` (4 s). Rule: `GameRules.HasLeft`; test `tests/e2e/e2e_score.py`.
 
 ## Start in 5 to 7 s instead of 16 to 18 s (after 0.2.8, 25/12, measured on a real screen, 120 Hz)
 - An unseen full screen game that loses the front is minimised and sets its screen up twice more: 6 to 8 s. `HoldFront` gives the front back from our own window and logs who took it ("in front: ..."),

@@ -439,17 +439,27 @@ namespace DeCheLan
         /// <summary>Everybody who has the client open, by the name he plays with.</summary>
         void UpdatePeople(AppState s)
         {
-            string sig = ""; foreach (Person p in s.People) sig += p.Id + p.Nickname + p.State + p.RoomName + ";"; if (sig == _peopleSig) return;
+            string sig = ""; foreach (Person p in s.People) sig += p.Id + p.Nickname + p.State + p.RoomName + ";"; sig += "|" + string.Join(";", s.Quiet.ToArray()) + s.Quiet.Count; if (sig == _peopleSig) return;
             _peopleSig = sig; StackPanel box = Ui.Find<StackPanel>(Root, "People"); box.Children.Clear();
             for (int i = 0; i < s.People.Count && i < 8; i++)
             {
-                Person p = s.People[i]; DockPanel d = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-                Ellipse e = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Center, Fill = Ui.B(p.State == PersonState.Free ? "Ok" : p.State == PersonState.Busy ? "Ink3" : "Warn") };
-                TextBlock st = new TextBlock { Text = Lang.T(Ui.PersonText(p)), Style = Ui.S("Small"), MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-                TextBlock n = new TextBlock { Text = p.Nickname, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B("Ink") };
-                DockPanel.SetDock(e, Dock.Left); DockPanel.SetDock(st, Dock.Right); d.Children.Add(e); d.Children.Add(st); d.Children.Add(n); box.Children.Add(d);
+                Person p = s.People[i];
+                PersonLine(box, p.Nickname, Ui.PersonText(p), p.State == PersonState.Free ? "Ok" : p.State == PersonState.Busy ? "Ink3" : "Warn", "Ink");
             }
             if (s.People.Count > 8) box.Children.Add(new TextBlock { Text = Lang.T("và " + (s.People.Count - 8) + " người nữa"), Style = Ui.S("Small"), Margin = new Thickness(16, 4, 0, 0) });
+            // the other PCs of the group: on, but their players are not in HLTPlay
+            int unknown = 0, room = 8 - Math.Min(8, s.People.Count);
+            foreach (string q in s.Quiet) if (q.Length > 0 && room-- > 0) PersonLine(box, q, "chưa vào HLTPlay", "Line2", "Ink3"); else unknown++;
+            if (unknown > 0) PersonLine(box, Lang.T(unknown + " máy khác"), "chưa vào HLTPlay", "Line2", "Ink3");
+        }
+
+        static void PersonLine(StackPanel box, string name, string state, string dot, string ink)
+        {
+            DockPanel d = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+            Ellipse e = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Center, Fill = Ui.B(dot) };
+            TextBlock st = new TextBlock { Text = Lang.T(state), Style = Ui.S("Small"), MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            TextBlock n = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.B(ink) };
+            DockPanel.SetDock(e, Dock.Left); DockPanel.SetDock(st, Dock.Right); d.Children.Add(e); d.Children.Add(st); d.Children.Add(n); box.Children.Add(d);
         }
 
         void AddAction(string text, string style, Action click)

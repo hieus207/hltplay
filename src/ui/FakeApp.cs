@@ -314,7 +314,7 @@ namespace DeCheLan
                     _s.HelpAsk = GameHelp.Question(name == "help-cnc" ? "cnc" : name == "help-xarena" ? "xarena" : "borderless"); goto case "home-rooms";
                 case "home-rooms":
                 case "nhom-ready":
-                    _s.AllNets = true; Crowded = name == "home-rooms"; Scaled = name == "home-rooms"; _s.People = Others();
+                    _s.AllNets = true; Crowded = name == "home-rooms"; Scaled = name == "home-rooms"; _s.People = Others(); _s.Quiet = new List<string> { "Khánh", "" };
                     _s.Rooms = new List<RoomInfo>
                     {
                         Room("Phòng của Tùng", "Tùng", 3, RoomPhase.Waiting, MatchMode.New, 23, GameKind.HD, "n"),

@@ -23,8 +23,20 @@ namespace DeCheLan.GameCtl
         public static readonly byte[] ShowPauseBytes = { 0x56, 0x8B, 0xF1, 0x68, 0x29, 0x23, 0, 0, 0x8B, 0x8E, 0x84, 5, 0, 0 };
         public static readonly byte[] HidePauseBytes = { 0x56, 0x8B, 0xF1, 0x8B, 0x8E, 0x84, 5, 0, 0, 0x8B, 0x41, 0x6C };
         public static readonly byte[] ShowLineBytes = { 0x8B, 0x44, 0x24, 4, 0x56, 0x8B, 0xF1, 0x6A, 0, 0x6A, 0, 0x6A, 0, 0x8B, 0x8E, 0x24, 7, 0, 0 };
-        public const uint GameMode = 0x1b0, ModeOver = 5;               // 4 = in a match, 5 = resigned or over ("You have been defeated!")
+        public const uint GameMode = 0x1b0, ModeMatch = 4, ModeOver = 5;               // 4 = in a match, 5 = resigned or over ("You have been defeated!")
         public const uint WorldOfGame = 0x3f4, WorldClock = 4, WorldSeed = 0x78, WorldMe = 0x7c, WorldPlayers = 0x40, PlayerResult = 0x80;
+        /// <summary>The own game still takes part: running or paused, nothing decided.</summary>
+        public static bool InMatch(int mode, int state) { return mode == ModeMatch && (state == StateRunning || state == StatePaused); }
+
+        /// <summary>Has this player left the match? The score screen alone says nothing: it can be opened from the menu in the middle of the match, then mode and
+        /// state stay as they are. "Quit Game" sets the state back to the lobby at once ("Status Screen", 5 s before the score screen comes).</summary>
+        public static bool HasLeft(string scr, int mode, int state)
+        {
+            if (scr == "Main Menu" || scr == "MP Startup Screen" || scr == "Join Screen") return true;
+            if (scr == "Status Screen") return state == StateLobby;
+            return scr == "Achievements Screen" && !InMatch(mode, state);
+        }
+
         /// <summary>Screens the player opens from the lobby and comes back from: settings, choice of a scenario, "remove this player" ...; no start of the match.</summary>
         public static bool IsLobbyPart(string scr)
         {

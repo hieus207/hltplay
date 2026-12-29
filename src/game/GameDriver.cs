@@ -1118,13 +1118,16 @@ namespace DeCheLan
                 int[] kindsAtStart = _kinds = _p.PlayerKinds();
                 _log.Write("match runs: humans " + Humans(kindsAtStart) + ", world player " + _p.I16(_p.WorldPtr + GameRules.WorldMe) + ", session number " + _p.U32(_p.CommPtr + GameRules.CommMe));
                 long clockSince = Now; int lastClock = -1; uint lastCalls = 0; bool finished = false, stallLogged = false, forgive = false; string lastScr = null; long nextHold = 0;
-                bool held = false, wasOut = false; int result = 0;
+                bool held = false, wasOut = false, ran = false; int result = 0;
                 while (true)
                 {
                     ReadRecords();
                     uint world = _p.WorldPtr, comm = _p.CommPtr;
                     string scr = _p.ScreenName();
-                    if (scr != lastScr) { _log.Write("match: screen [" + scr + "] clock " + _clock); lastScr = scr; }
+                    int mode = world == 0 ? 0 : (int)_p.U32(_p.U32(GameRules.Game) + GameRules.GameMode), cs = comm == 0 ? 0 : (int)_p.U32(comm + GameRules.CommState);
+                    if (scr != lastScr) { _log.Write("match: screen [" + scr + "] clock " + _clock + " mode " + mode + " state " + cs); lastScr = scr; }
+                    if (GameRules.InMatch(mode, cs)) ran = true;
+                    bool left = ran && GameRules.HasLeft(scr, mode, cs);
                     // after a drop the match is to be continued from the save: whoever resigns now must not get to see the map.
                     // The score screen comes first, the open map only after it.
                     // While the match is paused or waits for the lost one, that screen does not come: the result of our own player tells it at once.
@@ -1135,9 +1138,9 @@ namespace DeCheLan
                     if (_late && !_over && LateEnd()) End(_lateLost);
                     if (!Holding) held = false;
                     else if (!held) { held = true; wasOut = finished || result != 0; }       // out before the drop: has seen the map already, may go on watching
-                    if (held && !wasOut && (finished || result != 0 || scr == "Achievements Screen"))
+                    if (held && !wasOut && (finished || result != 0 || left))
                     { _log.Write("out of the match after a drop: closing the game before it shows the map"); throw new StopException(); }
-                    if (!finished && (scr == "Achievements Screen" || scr == "Main Menu" || scr == "MP Startup Screen" || scr == "Join Screen"))
+                    if (!finished && left)
                     {
                         if (!_over && MayEnd()) End(RawResult(world) != 1);          // left through the menu
                         else if (!_over && _stuck) { _late = true; _lateLost = RawResult(world) != 1; }

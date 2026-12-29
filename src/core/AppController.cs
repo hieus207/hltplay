@@ -238,7 +238,7 @@ namespace DeCheLan
             s.Room = _room == null ? null : CoreUtil.Copy(_room);
             s.MyId = _myId;
             if (_room != null) s.RoomAddress = _rooms.RoomAddress;
-            s.IsHost = _isHost && _room != null; s.People = _people; s.InviteAsk = _inviteAsk; s.PathMissing = _pathMissing; s.PathOld = _pathOld; s.PathBusy = _pathBusy;
+            s.IsHost = _isHost && _room != null; s.People = _people; s.Quiet = _quiet; s.InviteAsk = _inviteAsk; s.PathMissing = _pathMissing; s.PathOld = _pathOld; s.PathBusy = _pathBusy;
             s.Game = CoreUtil.Copy(_game);
             if (_room != null)
             {
@@ -313,6 +313,7 @@ namespace DeCheLan
         public void Dispose()
         {
             if (_siteTimer != null) _siteTimer.Dispose();
+            if (_peerNames != null) _peerNames.Save(_clock.UtcNow, true);
             if (_disposed) return;
             _disposed = true;
             ManualResetEvent done = new ManualResetEvent(false);

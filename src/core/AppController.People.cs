@@ -9,11 +9,13 @@ namespace DeCheLan
         const int InviteOpenMs = 60000, InviteLostMs = 6000, InviteNoMs = 20000;
         sealed class Sent { public string Key, State; public DateTime At; }        // State: sent, got, no, busy, lost
         IPeopleNet _pplNet; List<Person> _people = new List<Person>(); readonly Dictionary<string, Sent> _sent = new Dictionary<string, Sent>();
+        PeerNames _peerNames; List<string> _quiet = new List<string>();
         string _meSig, _pplSig, _sentRoom, _hintSig; RoomInvite _inviteAsk; DateTime _inviteAt, _pplAt = DateTime.MinValue;
 
         void UsePeople()
         {
             _pplNet = _rooms as IPeopleNet; if (_pplNet == null) return;
+            _peerNames = new PeerNames(System.IO.Path.Combine(_settingsStore.ProfileDir, "names.txt"), delegate(string t) { _log.Write(t); });
             _pplNet.PeopleChanged += delegate { Post(delegate { _pplAt = DateTime.MinValue; PeopleStep(_clock.UtcNow); }); };
             _pplNet.Invited += delegate(RoomInvite i) { Post(delegate { OnInvited(i); }); };
             _pplNet.InviteAnswered += delegate(string id, string a) { Post(delegate { OnInviteAnswer(id, a); }); };
@@ -48,6 +50,8 @@ namespace DeCheLan
             List<Person> l = _pplNet.People; sig = "";
             foreach (Person p in l) { Sent x; if (_sent.TryGetValue(p.Id, out x)) p.Invite = x.State; sig += p.Id + p.Nickname + "|" + p.State + p.RoomId + p.RoomName + p.Invite + ";"; }
             if (sig != _pplSig) { _pplSig = sig; _people = l; _dirty = true; }
+            List<string> quiet = _peerNames.Quiet(_vlan != null && _vlan.Phase == VlanPhase.Ready ? _vlan.Peers : null, l, now); _peerNames.Save(now, false);
+            if (string.Join("\t", quiet.ToArray()) != string.Join("\t", _quiet.ToArray()) || quiet.Count != _quiet.Count) { _quiet = quiet; _dirty = true; }
         }
 
         public void Invite(string id)

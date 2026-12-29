@@ -696,6 +696,23 @@ static partial class CoreTest
         }
     }
 
+    static void QuietPeers()
+    {
+        string f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "names-" + Guid.NewGuid().ToString("N") + ".txt"); DateTime t = new DateTime(2026, 12, 29); Action<string> log = delegate { };
+        List<VlanPeer> peers = new List<VlanPeer> { new VlanPeer { Ip = "29.1.1.1" }, new VlanPeer { Ip = "29.1.1.2" }, new VlanPeer { Ip = "29.1.1.3" }, new VlanPeer() };
+        List<Person> both = new List<Person> { new Person { Id = "a", Ip = "29.1.1.1", Nickname = "An" }, new Person { Id = "b", Ip = "29.1.1.2", Nickname = "Bình" } };
+        PeerNames n = new PeerNames(f, log);
+        Check(n.Quiet(peers, both, t).Count == 0, "a PC that has just come gets time to say its name");
+        List<string> q = n.Quiet(peers, both, t.AddSeconds(11)); Check(q.Count == 1 && q[0] == "", "a PC never heard of is shown without a name");
+        both.RemoveAt(1); n.Quiet(peers, both, t.AddSeconds(12)); q = n.Quiet(peers, both, t.AddSeconds(23));
+        Check(q.Count == 2 && q[0] == "Bình" && q[1] == "", "who has closed HLTPlay stays in the list with his name");
+        n.Save(t, true); PeerNames m = new PeerNames(f, log); m.Quiet(peers, new List<Person>(), t); q = m.Quiet(peers, new List<Person>(), t.AddSeconds(11));
+        Check(string.Join(",", q.ToArray()) == "An,Bình,", "the names are known after a new start: " + string.Join(",", q.ToArray()));
+        Check(m.Quiet(null, both, t.AddSeconds(12)).Count == 0, "no group network, nobody listed");
+        for (int i = 0; i < 500; i++) m.Quiet(null, new List<Person> { new Person { Id = "x", Ip = "29.2." + i / 200 + "." + i % 200, Nickname = "N" + i } }, t); m.Save(t, true);
+        Check(System.IO.File.ReadAllLines(f).Length == PeerNames.Max, "the list of names has an end"); System.IO.File.Delete(f);
+    }
+
     static void HelpOffers()
     {
         Console.WriteLine("help for a PC whose DirectDraw does not work, or is slow");
@@ -739,7 +756,7 @@ static partial class CoreTest
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         DateTime t0 = DateTime.UtcNow;
-        Action[] all = new Action[] { LanguageTest, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang };
+        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang };
         foreach (Action test in all)
         {
             try { test(); }
