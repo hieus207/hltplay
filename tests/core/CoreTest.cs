@@ -753,14 +753,15 @@ static partial class CoreTest
         FailStarts(s, a, 2, NoDdraw); Check(Offer(a) == null, "it has cnc-ddraw already: nothing more is offered");
     }
 
-    static int Main()
+    static int Main(string[] only)          // names of tests: only these
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         DateTime t0 = DateTime.UtcNow;
-        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang,
+        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, CarryAlways, Diary, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang,
             LostAndBack, LostTooLong, GamesLoseEachOther, PauseAndLeaveCancelNothing, PlayOnStopsTheCountdown, HostLostTooLong, CutOffPc, CancelWithoutSave, LagLine, EndFromOwnGame };
         foreach (Action test in all)
         {
+            if (only.Length > 0 && Array.IndexOf(only, test.Method.Name) < 0) continue;
             try { test(); }
             catch (Exception e) { _fail++; Console.WriteLine("  EXCEPTION: " + e); }
         }

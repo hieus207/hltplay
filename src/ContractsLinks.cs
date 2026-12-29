@@ -30,8 +30,12 @@ namespace DeCheLan
         bool Forwarding { get; }                        // really on
     }
 
+    /// <summary>One line in the diary of the network map (core/LinkDiary.cs).</summary>
+    public sealed class NetEvent { public DateTime TimeUtc; public string Pair, Text, Why; public int Level; }     // Level as LinkRules.Level; Why may be null
+
     public interface IAppLinks
     {
+        void SetAutoCarry(bool on);                     // Settings.AutoCarry; off also ends the help that runs now
         void InstallPath();                             // asks for admin rights, once per PC
         void AnswerDetour(string key, bool yes);        // AppState.DetourAsk, the one in the middle
         void PickDetour(string key, string memberOrNull);   // AppState.DetourAsk.Pick, the room host; null = ZeroTier

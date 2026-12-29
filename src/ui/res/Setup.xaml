@@ -117,6 +117,18 @@
           <RadioButton x:Name="CloseQuits" GroupName="close" Grid.Column="2" Style="{DynamicResource Seg}" Height="36" Content="Thoát hẳn"/>
         </Grid>
         <TextBlock x:Name="CloseHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
+
+        <TextBlock Style="{DynamicResource H3}" Text="Nối nhờ qua máy này" Margin="0,20,0,0"/>
+        <Grid Margin="0,6,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="8"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <RadioButton x:Name="CarryAsk" GroupName="carry" Style="{DynamicResource Seg}" Height="36" Content="Hỏi tôi trước"/>
+          <RadioButton x:Name="CarryAuto" GroupName="carry" Grid.Column="2" Style="{DynamicResource Seg}" Height="36" Content="Luôn đồng ý"/>
+        </Grid>
+        <TextBlock x:Name="CarryHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
       </StackPanel>
 
       <!-- what we found out -->

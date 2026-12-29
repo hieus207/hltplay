@@ -245,7 +245,7 @@ namespace DeCheLan
                 StartCheck c = MatchRules.Evaluate(_room, _myId);
                 s.CanStart = c.Can && _isHost;
                 s.StartHint = c.Hint;
-                s.LinkWarn = _linkSaid; s.DetourAsk = _ask; s.HelpAsk = HelpNow();
+                if (_netLog != null) s.NetLog = _netLog.All; s.LinkWarn = _linkSaid; s.DetourAsk = _ask; s.HelpAsk = HelpNow();
                 if (_room.Phase == RoomPhase.Interrupted || (_room.Phase == RoomPhase.Waiting && _room.Plan != null))
                 {
                     MatchRules.ResumeChoice ch = MatchRules.ChooseResume(_room, _myId, _saves, _record);

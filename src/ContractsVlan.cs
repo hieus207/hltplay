@@ -32,6 +32,7 @@ namespace DeCheLan
         public string Ip;                               // own address in the group; null until Ready
         public string AdapterName;
         public string Product;                          // name and version of the program, for the log and the setup page
+        public string Net;                              // signs of this network that keep a direct way from being found (LinkReport.Net); null = not looked yet
         public bool FirewallOff;                        // Windows has no firewall on: only a recommendation (IAppVlan.TurnOnFirewall), the group works without it
         public string Error;                            // Vietnamese: what happened and what to do; null = fine
         public List<VlanPeer> Peers = new List<VlanPeer>();

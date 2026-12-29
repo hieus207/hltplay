@@ -410,7 +410,13 @@ namespace DeCheLan
                 _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary"); _linkOpen = want; LinkQuestions++;
                 _confirmNoAction = delegate { ppl.AnswerInvite(key, false); }; return;
             }
-            Ask(q.Title, q.Text, "Đồng ý", "Từ chối", delegate { app.AnswerDetour(q.Key, true); });
+            CheckBox always = new CheckBox { Foreground = Ui.B("Ink"), Margin = new Thickness(0, 6, 0, 0), VerticalContentAlignment = VerticalAlignment.Top, Cursor = Cursors.Hand };
+            StackPanel say = new StackPanel { Margin = new Thickness(5, -2, 0, 0) };
+            say.Children.Add(new TextBlock { Text = Lang.T("Luôn đồng ý, lần sau không hỏi nữa"), TextWrapping = TextWrapping.Wrap });
+            say.Children.Add(new TextBlock { Text = Lang.T("Tắt được trong Cài đặt, mục «Nối nhờ qua máy này»."), FontSize = 11.5, Foreground = Ui.B("Ink3"), TextWrapping = TextWrapping.Wrap });
+            always.Content = say; System.Windows.Automation.AutomationProperties.SetName(always, Lang.T("Luôn đồng ý, lần sau không hỏi nữa"));
+            Ask(q.Title, q.Text, "Đồng ý", "Từ chối", delegate { app.AnswerDetour(q.Key, true); if (always.IsChecked == true) app.SetAutoCarry(true); });
+            _confirmChoices.Children.Add(always);
             _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary"); _linkOpen = want; LinkQuestions++;
             _confirmNoAction = delegate { app.AnswerDetour(q.Key, false); };
         }

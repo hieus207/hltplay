@@ -8,7 +8,7 @@ namespace DeCheLan
     {
         ILinkProbe _links; IPathService _path; DetourPlanner _detours;
         LinkReport _linkReport = new LinkReport(); DateTime _linkAt = DateTime.MinValue;
-        bool _linksOn, _pathBusy, _pathMissing, _pathOld; string _linkSaid, _askSig, _answered; DetourAsk _ask;
+        bool _linksOn, _pathBusy, _pathMissing, _pathOld; string _linkSaid, _askSig, _answered; DetourAsk _ask; LinkDiary _netLog;
 
         public void UseLinks(ILinkProbe probe, IPathService path) { Post(delegate { _links = probe; _path = path; }); }
 
@@ -21,11 +21,11 @@ namespace DeCheLan
         void LinkStep(DateTime now)
         {
             if (_links == null || (now - _linkAt).TotalMilliseconds < 1000) return;
-            _linkAt = now; PathStep();
+            _linkAt = now; PathStep(); if (_netLog == null) _netLog = new LinkDiary(_settingsStore.ProfileDir == null ? null : System.IO.Path.Combine(_settingsStore.ProfileDir, "net-log.txt"), _log.Write);
             if (_room == null || _myIp == null)
             {
                 if (!_linksOn) return;
-                _linksOn = false; _links.Stop(); _linkReport = new LinkReport(); _detours = null; _linkSaid = _askSig = _answered = null; _ask = null;
+                _linksOn = false; _links.Stop(); _linkReport = new LinkReport(); _detours = null; _linkSaid = _askSig = _answered = null; _ask = null; if (_netLog != null) _netLog.Forget();
                 if (_path != null) _path.Want(new Dictionary<string, string>(), false);
                 return;
             }
@@ -55,7 +55,7 @@ namespace DeCheLan
             }
             if (installed) _path.Want(routes, pass);
 
-            LinkReport n = new LinkReport { Port = _links.Port, Path = installed, Forward = installed && pass && _path.Forwarding };
+            LinkReport n = new LinkReport { Port = _links.Port, Path = installed, Forward = installed && pass && _path.Forwarding, Auto = installed && _set.AutoCarry, Net = _vlan != null && _vlan.Phase == VlanPhase.Ready && _vlan.Ip == _myIp && _vlan.Net != null ? _vlan.Net : "" };
             foreach (LinkResult x in _links.Results())
             {
                 if (!who.ContainsKey(x.Id)) continue;
@@ -74,10 +74,30 @@ namespace DeCheLan
             else _detours = null;
             DetourAsk q = may ? LinkRules.AskFor(_room, _myId) : null; if (q != null && q.Key == _answered) q = null;
             if (_answered != null && !Detour.Read(_room.Via).Exists(delegate(Detour d) { return d.Key == _answered && d.State == Detour.Asked; })) _answered = null;       // refused: the host may ask him once more
+            if (q != null && !q.Pick && _set.AutoCarry && installed)
+            {
+                _log.Write("links: yes by itself " + q.Key); Detour d = Detour.Read(_room.Via).Find(delegate(Detour x) { return x.Key == q.Key; });
+                Tell("Máy bạn đang nối giúp " + LinkRules.NameOf(_room, d.A) + " và " + LinkRules.NameOf(_room, d.B) + ". Tắt được trong Cài đặt.", CheckLevel.Ok);
+                _answered = q.Key; SendAnswer(q.Key, true); q = null;
+            }
             string sig = q == null ? null : q.Key + q.Text + q.Stay + q.Choices.Count + (q.Choices.Count > 0 ? q.Choices[0].Id + q.Choices[0].Ms : "");
             if (sig != _askSig) { _askSig = sig; _ask = q; _dirty = true; if (q != null) _log.Write("links: question " + q.Key + " " + q.Title); }
             string warn = LinkRules.Warning(_room);
             if (warn != _linkSaid) { _linkSaid = warn; _dirty = true; _log.Write("links: " + (warn ?? "all pairs fine")); }
+            if (_netLog.Step(_room, now)) _dirty = true;
+        }
+
+        /// <summary>Settings: others may go over this PC without a question. Needs the path service, so Windows is asked for it now; a No switches it off again.</summary>
+        public void SetAutoCarry(bool on)
+        {
+            Post(delegate
+            {
+                if (_set.AutoCarry == on) return;
+                _set.AutoCarry = on; SaveSettings(); _dirty = true; _linkAt = DateTime.MinValue; _log.Write("links: carries others without asking: " + on);
+                if (on) { if (_path != null && !_path.Installed) InstallPath(null); return; }
+                if (_room == null || _room.Phase != RoomPhase.Waiting) return;          // in a match everything stays as it is
+                foreach (Detour d in Detour.Read(_room.Via)) if (d.State == Detour.Agreed && d.C == LinkRules.Short(_myId)) SendAnswer(d.Key, false);
+            });
         }
 
         int[] _pings; string _pingRun;
@@ -212,7 +232,7 @@ namespace DeCheLan
             _log.Write("links: asking for admin rights to install the path service");
             Background("path install", delegate { reason = _path.InstallWithAdmin(); }, delegate
             {
-                _pathBusy = false; _linkAt = DateTime.MinValue;
+                _pathBusy = false; _linkAt = DateTime.MinValue; if (!_path.Installed && _set.AutoCarry) { _set.AutoCarry = false; SaveSettings(); }
                 _log.Write("links: path service " + (reason == null ? "installed" : "not installed: " + reason));
                 Tell(reason ?? (old ? "Đã cập nhật phần mạng, từ lần sau vào nhóm nhanh hơn." : null) ?? "Đã cài phần nối vòng, Windows không hỏi lại nữa.", reason == null ? CheckLevel.Ok : CheckLevel.Warn);
                 if (answer != null) SendAnswer(answer, reason == null);

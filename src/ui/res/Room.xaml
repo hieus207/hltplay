@@ -307,13 +307,14 @@
     <Border Style="{DynamicResource Card}" Margin="20,14" MaxWidth="920" MaxHeight="640" Padding="22,16,22,16" BorderBrush="{DynamicResource Line2}">
       <DockPanel>
         <DockPanel DockPanel.Dock="Top">
-          <Button x:Name="CloseMap" DockPanel.Dock="Right" Style="{DynamicResource Btn}" MinWidth="90" Height="32" Margin="16,0,0,0" VerticalAlignment="Top" Content="Đóng"/>
+          <Button x:Name="CloseMap" DockPanel.Dock="Right" Style="{DynamicResource Btn}" MinWidth="90" Height="32" Margin="8,0,0,0" VerticalAlignment="Top" Content="Đóng"/>
+          <Button x:Name="MapLogBtn" DockPanel.Dock="Right" Style="{DynamicResource Btn}" MinWidth="90" Height="32" Margin="16,0,0,0" VerticalAlignment="Top"/>
           <StackPanel>
             <TextBlock Style="{DynamicResource H2}" Text="Sơ đồ mạng của phòng"/>
             <TextBlock x:Name="MapSay" Style="{DynamicResource Small}" Margin="0,3,0,0"/>
           </StackPanel>
         </DockPanel>
-        <StackPanel DockPanel.Dock="Bottom">
+        <StackPanel x:Name="MapFoot" DockPanel.Dock="Bottom">
           <TextBlock x:Name="MapHint" Style="{DynamicResource Muted}" TextWrapping="Wrap"/>
           <WrapPanel x:Name="MapLegend" Margin="0,4,0,0"/>
         </StackPanel>
@@ -321,7 +322,11 @@
         <Border x:Name="MapPair" DockPanel.Dock="Right" Width="256" Margin="14,12,0,10" Padding="14,12" CornerRadius="8" Background="{DynamicResource Bg1}" BorderBrush="{DynamicResource Line2}" BorderThickness="1" Visibility="Collapsed">
           <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="MapPairBox"/></ScrollViewer>
         </Border>
-        <Canvas x:Name="MapBoard" Margin="0,12,0,10" Background="Transparent" ClipToBounds="True"/>
+        <Grid>
+          <Canvas x:Name="MapBoard" Margin="0,12,0,10" Background="Transparent" ClipToBounds="True"/>
+          <!-- the diary: who had no direct way, when and why -->
+          <ScrollViewer x:Name="MapLog" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel x:Name="MapLogBox" Margin="0,0,10,0"/></ScrollViewer>
+        </Grid>
       </DockPanel>
     </Border>
   </Grid>

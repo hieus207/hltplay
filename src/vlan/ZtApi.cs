@@ -19,7 +19,7 @@ namespace DeCheLan
 
     internal sealed class ZtNetwork { public string Id, Status, Name; public bool Managed; public List<string> Ip4 = new List<string>(); }
     internal sealed class ZtPeer { public string Address, Role; public int Latency; public bool Direct; }
-    internal sealed class ZtStatus { public string Address, Version; public bool Online, TcpRelay; }
+    internal sealed class ZtStatus { public string Address, Version; public bool Online, TcpRelay, HardNat, Ip6; }        // HardNat = the router gives a new port to every partner, as far as the known addresses show it; Ip6 = seen from outside over IPv6
 
     internal sealed class ZtApi
     {
@@ -75,7 +75,25 @@ namespace DeCheLan
         {
             var d = Call("GET", "/status", null, StatusMs) as IDictionary<string, object>;
             if (d == null || Str(d, "address") == null) throw new ZtException(ZtFault.Bad, "no status");
-            return new ZtStatus { Address = Str(d, "address"), Version = Str(d, "version"), Online = Bool(d, "online"), TcpRelay = Bool(d, "tcpFallbackActive") };
+            var st = new ZtStatus { Address = Str(d, "address"), Version = Str(d, "version"), Online = Bool(d, "online"), TcpRelay = Bool(d, "tcpFallbackActive") };
+            object c, s; IDictionary<string, object> set = d.TryGetValue("config", out c) && c is IDictionary<string, object> && ((IDictionary<string, object>)c).TryGetValue("settings", out s) ? s as IDictionary<string, object> : null;
+            if (set != null) Surface(st, Items(set, "surfaceAddresses"), Items(set, "listeningOn"));
+            return st;
+        }
+
+        /// <summary>The service sends from up to three ports. A usual router shows each of them to everybody under one port; more ports of one address than that = a new one for every partner.</summary>
+        internal static void Surface(ZtStatus st, IEnumerable seen, IEnumerable own)
+        {
+            var mine = new HashSet<string>(); var outside = new Dictionary<string, HashSet<string>>();
+            foreach (object o in own) { string a = o as string; int i = a == null ? -1 : a.LastIndexOf('/'); if (i > 0 && a.IndexOf(':') < 0) mine.Add(a.Substring(i + 1)); }
+            foreach (object o in seen)
+            {
+                string a = o as string; int i = a == null ? -1 : a.LastIndexOf('/'); if (i <= 0) continue;
+                if (a.IndexOf(':') >= 0) { if (a[0] == '2' || a[0] == '3') st.Ip6 = true; continue; }
+                HashSet<string> p; if (!outside.TryGetValue(a.Substring(0, i), out p)) outside[a.Substring(0, i)] = p = new HashSet<string>();
+                p.Add(a.Substring(i + 1));
+            }
+            foreach (HashSet<string> p in outside.Values) if (p.Count > Math.Max(3, mine.Count)) st.HardNat = true;
         }
 
         static ZtNetwork Net(IDictionary<string, object> d)

@@ -240,6 +240,15 @@ The id of the session is a hash of the session name, so every PC knows it; addre
 - Installed together with the group network (same "Yes"). Who has the group network from 0.2.8 or older is asked by Windows once when the new client opens (`Settings.PathAsked`), afterwards only the button on the setup page. Removed by "Gỡ mạng của nhóm".
 - Tests: core `LinksTest.cs`, net (three probes on 127.0.0.1), vlan (orders refused), a script outside this repo tries the real service. The real service passed on one PC (folder is Program Files (x86), we are 32-bit). NOT tested: a real detour between three homes.
 
+### Carrying without a question, the diary, and why a pair is not direct (0.3.15, 29/12)
+- `Settings.AutoCarry` (default off): settings page "Nối nhờ qua máy này", or the tick in the question. The asked client answers by itself (`LinkStep`), so it also works with an older room host. Needs the path service; a No to Windows switches it off again. Switching it off while the room waits answers "no" to the running detours of this PC, inside a match nothing changes.
+- The planner asks somebody with `LinkReport.Auto` first if the way over him gains enough, also when a quicker one would have to be asked. After a refusal, silence or no gain the next one with Auto is taken without the room host, everybody once per pair (`_tried`).
+- The report has two more parts in its head, "...;auto;net". Older clients ignore them and older hosts pass them on. `net` = letters only (`LinkReport.Signs`), never an address.
+- Where the signs come from: ZeroTier `/status` (tcpFallbackActive = UDP blocked; more surface ports of one IPv4 than local ports = a new port for every partner; IPv6 seen), `GetBestInterface` + adapter name (WARP, VPN), `vlan/RouterProbe.cs` (UPnP search answered by the gateway only, then GetExternalIPAddress: public / 100.64.0.0/10 / private). Read only, only to the own gateway, every 10 minutes. No answer = "chưa bật UPnP": it can also mean that the router has none or a firewall eats the answer.
+- `LinkRules.Blame/Why/Warning` make sentences of it: who does not reach whom, on whose PC which sign, what to do. No sign on either PC is said so.
+- `core/LinkDiary.cs`: net-log.txt in the profile, 200 lines, names but no addresses. A relayed pair counts after 60 s, "not seen" after 15 s. Map sheet, button "Nhật ký".
+- Tried for real: router check and ZeroTier status on one PC (UPnP on, public address). NOT tried: a shared address, a router without UPnP, WARP, several homes.
+
 ## Name (0.3.0, 25/12)
 - The program is called **HLTPlay** for everybody who looks at it (window, web page, download HLTPlay.exe). Kept on purpose under the old name, so nobody loses anything and 0.2.x can update and play along: %APPDATA%\DeCheLAN, `Wire.App`, the signed text of version.json, firewall rule "De Che LAN", service DeCheLanPath, the session id, build\DeCheLAN.exe.
 

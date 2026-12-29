@@ -3,7 +3,7 @@ using System; using System.Collections.Generic; using System.IO; using System.Ne
 namespace DeCheLan {
 class FakeZt {
   public readonly int Port; public string Key = "secretkey1"; public List<string> Nets = new List<string>(), Calls = new List<string>();
-  public bool Down, Online = true, GiveIp = true, Garbage; public string Status = "OK"; public int Delay, JoinDelay; public bool NoAdapter; public HashSet<string> Free = new HashSet<string>(); readonly TcpListener _l;
+  public bool Udp = true; public string Seen = "\"5.6.7.8/9993\",\"5.6.7.8/20000\""; public bool Down, Online = true, GiveIp = true, Garbage; public string Status = "OK"; public int Delay, JoinDelay; public bool NoAdapter; public HashSet<string> Free = new HashSet<string>(); readonly TcpListener _l;
   public FakeZt() { _l = new TcpListener(IPAddress.Loopback, 0); _l.Start(); Port = ((IPEndPoint)_l.LocalEndpoint).Port; new Thread(Run) { IsBackground = true }.Start(); }
   void Run() { while (true) { var c = _l.AcceptTcpClient(); ThreadPool.QueueUserWorkItem(delegate { try { Serve(c); } catch (Exception) { } finally { c.Close(); } }); } }
   void Serve(TcpClient c) {
@@ -14,7 +14,7 @@ class FakeZt {
     Thread.Sleep(Delay); string code = "200 OK", b = "{}"; string[] q = first.Split(' ');
     if (key != Key) code = "401 Unauthorized"; else if (Garbage) b = "[{{not json"; else lock (Nets) {
       if (q[0] != "GET") Calls.Add(q[0] + " " + q[1]);
-      if (q[1] == "/status") b = "{\"address\":\"0123456789\",\"version\":\"1.16.2\",\"online\":" + (Online ? "true" : "false") + ",\"tcpFallbackActive\":false}";
+      if (q[1] == "/status") b = "{\"address\":\"0123456789\",\"version\":\"1.16.2\",\"online\":" + (Online ? "true" : "false") + ",\"tcpFallbackActive\":" + (Udp ? "false" : "true") + ",\"config\":{\"settings\":{\"listeningOn\":[\"192.168.1.5/9993\",\"192.168.1.5/20000\",\"192.168.1.5/30000\"],\"surfaceAddresses\":[" + Seen + "]}}}";
       else if (q[1] == "/network") b = "[" + string.Join(",", Nets.ConvertAll(One).ToArray()) + "]";
       else if (q[1].StartsWith("/network/")) { string id = q[1].Substring(9); if (q[0] == "POST") { if (bd.ToString().Contains("\"allowManaged\":false")) Free.Add(id); else Free.Remove(id); Monitor.Exit(Nets); try { Thread.Sleep(JoinDelay); } finally { Monitor.Enter(Nets); } if (!NoAdapter && !Nets.Contains(id)) Nets.Add(id); } else Nets.Remove(id); }
       else if (q[1] == "/peer") b = "[{\"address\":\"aa00010203\",\"latency\":23,\"role\":\"LEAF\",\"tunneled\":false,\"paths\":[{\"active\":true,\"expired\":false,\"preferred\":true}]},{\"address\":\"bb000a0b0c\",\"latency\":-1,\"role\":\"LEAF\",\"paths\":[{\"active\":true,\"expired\":false,\"preferred\":false}]},{\"address\":\"cc00000001\",\"latency\":200,\"role\":\"PLANET\",\"paths\":[]}]";
@@ -45,7 +45,7 @@ static class VlanTest {
 
     string dir = a[0]; if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir);
     var z = new FakeZt(); string ver = null; string key = null; bool adapter = true, wall = true, quick = false, works = true; string card = null; int asked = 0, quiets = 0; bool hush = true;
-    var at = new VlanPlaces { InstalledVersion = delegate { return ver; }, Key = delegate { return new KeyValuePair<int, string>(z.Port, key); }, AdapterOfIp = delegate(string ip) { return !adapter ? null : card != null ? "ZeroTier One [" + card + "]" : "ZeroTier One [ff1d]"; }, GivesAddress = delegate { return quick; },
+    string vpn = "", home = "up"; var at = new VlanPlaces { Vpn = delegate { return vpn; }, Router = delegate { return home; }, InstalledVersion = delegate { return ver; }, Key = delegate { return new KeyValuePair<int, string>(z.Port, key); }, AdapterOfIp = delegate(string ip) { return !adapter ? null : card != null ? "ZeroTier One [" + card + "]" : "ZeroTier One [ff1d]"; }, GivesAddress = delegate { return quick; },
         Order = delegate(string what, string x) { if (what == GroupCard.Quiet) { quiets++; return hush ? null : "no-folder"; } asked++; if (!works) return "no-card"; card = x; return null; }, Protected = delegate { return wall; }, FastMs = 40, SlowMs = 60, ConnectLimitMs = 600, SettleMs = 100 };
     string log = Path.Combine(dir, "log.txt"); var v = new VirtualLan(dir, log, at); int changes = 0; v.Changed += delegate { changes++; throw new Exception("handler"); };
     Func<VlanPhase, bool> ph = delegate(VlanPhase p) { return Wait(delegate { return v.State.Phase == p; }, 3000); };
@@ -58,6 +58,10 @@ static class VlanTest {
     z.Online = false; Ok(Wait(delegate { return v.State.Error != null; }, 2000) && v.State.Phase == VlanPhase.Ready, "offline hint"); z.Online = true;
     lock (z.Nets) z.Nets.Add("8056c2e21c000001"); Ok(Wait(delegate { return v.State.Peers.Count == 0; }, 2000), "foreign network: no guessing about peers");
     Ok(v.State.AdapterName == "ZeroTier One", "adapter name without the id");
+    Ok(Wait(delegate { return v.State.Net == "kup"; }, 2000), "signs, nothing wrong: " + v.State.Net); vpn = "w"; z.Udp = false; Ok(Wait(delegate { return v.State.Net == "kbwup"; }, 2000), "signs: no UDP, WARP: " + v.State.Net);
+    z.Udp = true; vpn = ""; z.Seen = "\"5.6.7.8/1\",\"5.6.7.8/2\",\"5.6.7.8/3\",\"5.6.7.8/4\",\"2405:1::5/9993\""; Ok(Wait(delegate { return v.State.Net == "kuph6"; }, 2000), "signs: a new port for every partner, IPv6: " + v.State.Net);
+    foreach (string x in new[] { "8.8.8.8 p", "100.64.1.1 c", "100.127.9.9 c", "100.128.0.1 p", "10.1.1.1 r", "192.168.0.1 r", "172.16.0.1 r", "172.32.0.1 p", "0.0.0.0 ?", "x ?" }) Ok(RouterProbe.Kind(x.Split(' ')[0]) == x[x.Length - 1], "kind of address " + x);
+    var gate = IPAddress.Parse("192.168.1.1"); Ok(RouterProbe.Mine("http://192.168.1.1:5000/a.xml", gate) && !RouterProbe.Mine("http://192.168.1.2/a", gate) && !RouterProbe.Mine("https://evil.example/a", gate) && !RouterProbe.Mine("file:///c:/a", gate), "only pages of the router itself");
     z.Delay = 400; t0 = Environment.TickCount; v.Connect(g2); s = v.State; Ok(Environment.TickCount - t0 < 200 && s.Phase == VlanPhase.Connecting && s.GroupCode == g2 && s.Step == VlanStep.Leave && s.Leaves && s.SinceUtc.Ticks > 0, "a change of the group is seen at once");
     var seen = new List<string>(); Ok(Wait(delegate { s = v.State; string k = s.Phase + " " + s.GroupCode + " " + s.Step; if (seen.Count == 0 || seen[seen.Count - 1] != k) seen.Add(k); return s.Phase == VlanPhase.Ready; }, 9000) && v.State.GroupCode == g2, "switch"); z.Delay = 0;
     Ok(!seen.Exists(delegate(string k) { return !k.Contains(g2) || (!k.StartsWith("Connecting") && !k.StartsWith("Ready")); }), "nothing old and no error on the way: " + string.Join(" > ", seen.ToArray())); Ok(File.ReadAllText(Path.Combine(dir, "vlan-time.txt")).Split(' ').Length == 2, "time written down"); lock (z.Nets) Ok(!z.Nets.Contains(id1) && z.Nets.Contains(id2) && z.Nets.Contains("8056c2e21c000001"), "old left, foreign stays");

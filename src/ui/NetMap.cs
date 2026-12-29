@@ -12,6 +12,7 @@ namespace DeCheLan
     internal sealed class NetMap
     {
         public static int PictureFocus = -1;            // pictures of the scenes: as if the mouse stood on this player
+        public static bool PictureLog;                  // ... or the diary is open
         public static string[] PicturePair;             // ... or this pair was clicked
         const double NodeW = 122, NodeH = 82;
         const int AllUpTo = 5;                          // more players: too many numbers at once, only the own lines and the weak ones get theirs
@@ -45,6 +46,24 @@ namespace DeCheLan
             _askKey = q == null ? null : q.Key;
             Draw();
         }
+        /// <summary>The diary, newest first.</summary>
+        public static void Diary(StackPanel box, List<NetEvent> all)
+        {
+            box.Children.Clear();
+            if (all.Count == 0) box.Children.Add(new TextBlock { Style = Ui.S("Muted"), TextWrapping = TextWrapping.Wrap, Text = Lang.T("Chưa ghi gì. Cặp nào không nối thẳng được sau 1 phút thì hiện ở đây kèm lý do.") });
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                NetEvent e = all[i]; Grid g = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(92) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+                g.Children.Add(new TextBlock { Text = e.TimeUtc.ToLocalTime().ToString("dd/MM HH:mm", System.Globalization.CultureInfo.InvariantCulture), Foreground = Ui.B("Ink3"), FontSize = 12.5, Margin = new Thickness(0, 1, 0, 0) });
+                StackPanel s = new StackPanel(); Grid.SetColumn(s, 1); g.Children.Add(s);
+                s.Children.Add(new TextBlock { Text = e.Pair, FontWeight = FontWeights.SemiBold, Foreground = Ui.B("Ink"), TextWrapping = TextWrapping.Wrap });
+                s.Children.Add(new TextBlock { Text = Lang.T(e.Text), Foreground = Colour(e.Level), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0) });
+                if (!string.IsNullOrEmpty(e.Why)) s.Children.Add(new TextBlock { Text = Lang.T(e.Why), Foreground = Ui.B("Ink2"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+                box.Children.Add(g);
+            }
+        }
+
         public void Forget() { _held = _over = _sig = _pairA = _pairB = _askKey = null; }
 
         Member Of(string shortId) { return _room.Members.Find(delegate(Member m) { return LinkRules.Short(m.Id) == shortId; }); }
@@ -129,10 +148,10 @@ namespace DeCheLan
             Say(CoreUtil.Name(l.A) + " ↔ " + CoreUtil.Name(l.B), "Ink", 15, 0, true);
             Say(p == null ? "Chưa có số đo." : p.Ms < 0 ? "Không thấy nhau" : p.Ms + " ms" + (p.Loss >= LinkRules.WarnLoss ? ", mất " + p.Loss + "% gói tin" : ""), l.Level == 0 ? "Ok" : l.Level == 1 ? "Warn" : l.Level == 2 ? "Bad" : "Ink3", 20, 4, false);
             if (p != null && p.Ms >= 0) Say(p.Way == 'r' ? "Đi vòng qua máy chủ ZeroTier" : p.Way == 'v' ? "Nối nhờ một người trong phòng" : "Nối thẳng với nhau", "Ink2", 12.5, 0, false);
+            string why = p == null ? null : LinkRules.Why(_room, p); if (why != null) Say(why, "Ink2", 12.5, 8, false);
             string now = LinkRules.Say(_room, d, p); if (now != null) Say(now, d.Open ? "Warn" : "Ink", 13, 10, false);
 
             Member own = Bad(); if (own == l.A || own == l.B) { if (own != null) Say(Fault(own), "Warn", 12.5, 10, false); }
-            else if (p != null && p.Ms < 0) Say("Hai người này kiểm tra tường lửa trong Cài đặt trước đã.", "Ink2", 12.5, 8, false);
 
             string no = !_host ? "Chỉ chủ phòng đổi được người nối giúp." : !_group ? "Nối nhờ người khác chỉ dùng được khi cả phòng chơi qua mạng của nhóm."
                 : _room.Phase != RoomPhase.Waiting ? "Đang trong trận nên chưa đổi được, về phòng chờ rồi chọn." : p == null ? "Đo được đường này rồi mới chọn được." : null;
@@ -144,12 +163,12 @@ namespace DeCheLan
             foreach (DetourChoice c in LinkRules.Choices(_room, a, b))
             {
                 bool on = d != null && d.C == c.Id && (d.State == Detour.Asked || d.State == Detour.Agreed), slow = p.Way != 'v' && p.Ms >= 0 && c.Ms >= p.Ms; string id = c.Id;
-                Choice(c.Name + (c.Id == LinkRules.Short(_myId) ? Lang.T(" (máy bạn)") : ""), "khoảng " + c.Ms + " ms" + (on ? d.State == Detour.Asked ? ", đang hỏi" : ", đang dùng" : slow ? ", không nhanh hơn" : ""), on, on ? (Action)null : delegate { _set(a, b, id); }); n++;
+                Choice(c.Name + (c.Id == LinkRules.Short(_myId) ? Lang.T(" (máy bạn)") : ""), "khoảng " + c.Ms + " ms" + (c.Auto && !on ? ", luôn đồng ý" : "") + (on ? d.State == Detour.Asked ? ", đang hỏi" : ", đang dùng" : slow ? ", không nhanh hơn" : ""), on, on ? (Action)null : delegate { _set(a, b, id); }); n++;
             }
             if (n == 0) Say("Không còn ai trong phòng nối tốt với cả hai người.", "Ink2", 12.5, 4, false);
             bool left = d != null && d.State == Detour.Left;
             Choice(Lang.T("Để nguyên, không nhờ ai"), left ? "đang chọn" : d != null && d.State == Detour.Agreed ? "bỏ nối nhờ, về đường cũ" : d == null ? "yếu quá thì client tự hỏi người nối giúp" : "không hỏi thêm ai nữa", left, left ? (Action)null : delegate { _set(a, b, null); });
-            Say("Người được chọn sẽ thấy câu hỏi và phải đồng ý.", "Ink3", 12, 10, false);
+            Say("Người được chọn sẽ thấy câu hỏi và phải đồng ý, trừ khi đã bật luôn đồng ý trong Cài đặt.", "Ink3", 12, 10, false);
         }
 
         /// <summary>The one player whose lines are all weak while others have a good one: it is his own network, nobody in the middle helps.</summary>

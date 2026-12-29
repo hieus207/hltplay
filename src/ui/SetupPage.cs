@@ -106,6 +106,8 @@ namespace DeCheLan
             };
             Ui.Find<RadioButton>(Root, "CloseHides").Checked += delegate { CloseQuits(false); };
             Ui.Find<RadioButton>(Root, "CloseQuits").Checked += delegate { CloseQuits(true); };
+            Ui.Find<RadioButton>(Root, "CarryAsk").Checked += delegate { Carry(false); };
+            Ui.Find<RadioButton>(Root, "CarryAuto").Checked += delegate { Carry(true); };
             _recheck.Click += delegate { _view.Do("RecheckSetup", delegate { _app.RecheckSetup(); }); };
             _fix.Click += delegate { _view.Do("FixSetup", delegate { _app.FixSetup(); }); };
             _go.Click += delegate
@@ -118,6 +120,9 @@ namespace DeCheLan
         }
 
         void CloseQuits(bool on) { IAppTray t = _app as IAppTray; if (!_updating && t != null) _view.Do("SetCloseQuits " + on, delegate { t.SetCloseQuits(on); }); }
+
+        public static bool PictureLow;                  // pictures of the scenes: scrolled down
+        void Carry(bool on) { IAppLinks l = _app as IAppLinks; if (!_updating && l != null) _view.Do("SetAutoCarry " + on, delegate { l.SetAutoCarry(on); }); }
 
         bool _asking;
         /// <summary>Without a name nobody gets on: the box glows and says so, and the button at the bottom leads back to it.</summary>
@@ -261,6 +266,9 @@ namespace DeCheLan
 
                 Ui.Find<RadioButton>(Root, "CloseHides").IsChecked = !st.CloseQuits; Ui.Find<RadioButton>(Root, "CloseQuits").IsChecked = st.CloseQuits;
                 Ui.Find<TextBlock>(Root, "CloseHint").Text = Lang.T(st.CloseQuits ? "Bấm X là rời nhóm và thoát. Lần sau mở lại phải chờ vào nhóm." : "Vẫn ở trong nhóm và nhận lời mời. Bấm biểu tượng cạnh đồng hồ để mở lại, chuột phải để thoát hẳn.");
+                if (PictureLow) Ui.Find<ScrollViewer>(Root, "Scroll").ScrollToEnd();
+                Ui.Find<RadioButton>(Root, "CarryAsk").IsChecked = !st.AutoCarry; Ui.Find<RadioButton>(Root, "CarryAuto").IsChecked = st.AutoCarry;
+                Ui.Find<TextBlock>(Root, "CarryHint").Text = Lang.T(st.AutoCarry ? "Hai người trong phòng nối với nhau yếu thì tự đi qua máy bạn, không hỏi nữa. Tốn rất ít mạng." : "Hai người trong phòng nối với nhau yếu thì client hỏi bạn trước khi cho đi qua máy bạn.");
                 _modeFull.IsChecked = st.Display == DisplayMode.Full;
                 _modeWindow.IsChecked = st.Display == DisplayMode.Window;
                 _modeBorderless.IsChecked = st.Display == DisplayMode.Borderless;

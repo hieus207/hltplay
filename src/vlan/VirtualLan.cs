@@ -20,6 +20,8 @@ namespace DeCheLan
         public Func<bool> Protected = VlanInstaller.FirewallOn;                     // false = nothing shields this PC from the others in the group
         public Func<bool> GivesAddress = delegate { return PathSetup.GivesAddress; };       // the service can give the card its address: quick way
         public Func<string, string, string> Order = GroupCard.Ask;                          // GroupCard.Quiet or Address, network id -> null = done, else reason
+        public Func<string> Vpn = VirtualLan.OverVpn;                                         // the way into the Internet goes through WARP (w) or another VPN (v), "" = neither
+        public Func<Action<string>, string> Router = RouterProbe.Look;                      // signs of the router, takes some seconds
         public int FastMs = 700, SlowMs = 4000, ConnectLimitMs = 120000,
                    SettleMs = 6000;                                 // the service tells the others about a new address at its next look at the adapters, every 5 s
     }
@@ -269,6 +271,7 @@ namespace DeCheLan
                 if (net.Status == "OK" && adapter != null)
                 {
                     s.Phase = VlanPhase.Ready; s.Ip = ip; _ownFails = 0; int cut = adapter.IndexOf(" ["); s.AdapterName = cut > 0 ? adapter.Substring(0, cut) : adapter;     // the rest is the network id = the invitation
+                    s.Net = "k" + (st.TcpRelay ? "b" : "") + _at.Vpn() + Router() + (st.HardNat ? "h" : "") + (st.Ip6 ? "6" : "");
                     if (!st.Online) s.Error = "Mạng nhóm đang mất kết nối Internet, chờ nối lại.";
                     List<string> mine = Joined();
                     if (tidy && own && !_joining)
@@ -363,6 +366,43 @@ namespace DeCheLan
             return nets;
         }
 
+        const int RouterEveryMs = 600000; volatile string _router = ""; int _routerAt; bool _routerAsked;
+        /// <summary>What the router said the last time; it is asked again every ten minutes, beside the watching.</summary>
+        string Router()
+        {
+            if (!_routerAsked || unchecked(Environment.TickCount - _routerAt) > RouterEveryMs)
+            {
+                _routerAsked = true; _routerAt = Environment.TickCount;
+                new Thread(delegate() { try { string s = _at.Router(Log); if (s != _router) { _router = s; Log("router: " + (s == "" ? "not known" : s)); _wake.Set(); } } catch (Exception e) { Log("router: " + e.GetType().Name); } }) { IsBackground = true, Name = "router" }.Start();
+            }
+            return _router;
+        }
+
+        [System.Runtime.InteropServices.DllImport("iphlpapi.dll")] static extern int GetBestInterface(uint address, out uint index);
+
+        /// <summary>Asks Windows which adapter it would take to a public address; nothing is sent.</summary>
+        internal static string OverVpn()
+        {
+            uint index; if (GetBestInterface(0x01010101, out index) != 0) return "";
+            try
+            {
+                foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (n.OperationalStatus != OperationalStatus.Up || !n.Supports(NetworkInterfaceComponent.IPv4)) continue;
+                    IPv4InterfaceProperties p = null; try { p = n.GetIPProperties().GetIPv4Properties(); } catch (NetworkInformationException) { }
+                    if (p != null && p.Index == index) { string s = n.Name + " | " + n.Description; return s.IndexOf("warp", StringComparison.OrdinalIgnoreCase) >= 0 ? "w" : IsVpn(s) ? "v" : ""; }
+                }
+            }
+            catch (NetworkInformationException) { }
+            return "";
+        }
+        internal static bool IsVpn(string names)
+        {
+            string s = names.ToLowerInvariant();
+            foreach (string w in new[] { "warp", "wireguard", "wintun", "openvpn", "tap-windows", "tap-", "nordlynx", "proton", "vpn", "tunnel", "tailscale" }) if (s.Contains(w)) return true;
+            return false;
+        }
+
         internal static string FindAdapter(string ip)
         {
             IPAddress a = IPAddress.Parse(ip);
@@ -377,7 +417,7 @@ namespace DeCheLan
 
         void Publish(VlanState s)
         {
-            var sb = new StringBuilder().Append(s.Phase).Append('|').Append(s.GroupCode).Append('|').Append(s.Ip).Append('|').Append(s.AdapterName).Append('|').Append(s.Product).Append('|').Append(s.Error).Append(s.FirewallOff).Append(s.Step).Append(s.SinceUtc.Ticks);
+            var sb = new StringBuilder().Append(s.Phase).Append('|').Append(s.GroupCode).Append('|').Append(s.Ip).Append('|').Append(s.AdapterName).Append('|').Append(s.Product).Append('|').Append(s.Error).Append(s.Net).Append(s.FirewallOff).Append(s.Step).Append(s.SinceUtc.Ticks);
             foreach (VlanPeer p in s.Peers) sb.Append('|').Append(p.Ip).Append(p.Direct).Append(p.LatencyMs / 10);
             string key = sb.ToString(); bool phase;
             lock (_lock) { if (key == _stateKey) return; _stateKey = key; phase = s.Phase != _state.Phase; _state = s; }

@@ -25,7 +25,7 @@ namespace DeCheLan
             "room-new-host", "room-new-guest", "room-load-host", "room-load-guest", "room-problems",
             "room-preparing", "room-lobby", "room-playing", "room-paused-load",
             "room-interrupted-host", "room-interrupted-guest", "room-leave-question",
-            "help-cnc", "help-xarena", "help-slow", "setup-ddraw", "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-4", "net-map-2", "net-map-1",
+            "help-cnc", "help-xarena", "help-slow", "setup-ddraw", "setup-low", "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-why", "net-map-log", "net-map-4", "net-map-2", "net-map-1",
             "stats-8", "stats-hover", "stats-2", "history", "history-empty"
         };
 
@@ -303,7 +303,9 @@ namespace DeCheLan
                     break;
                 case "setup-ddraw":
                     _s.Settings.UseDdraw = true; goto case "setup-ok";
+                case "setup-low":
                 case "setup-ok":
+                    SetupPage.PictureLow = name == "setup-low"; if (name == "setup-low") _s.Settings.AutoCarry = true;
                     _s.PathMissing = true;
                     _s.Page = Page.Setup;
                     break;
@@ -384,7 +386,7 @@ namespace DeCheLan
                     if (name == "link-pick") r.Via = a + ">" + LinkRules.Short(r.Members[mid == 2 ? 0 : 2].Id) + ">" + b + ":n";
                     _s.DetourAsk = LinkRules.AskFor(r, _s.MyId); _s.LinkWarn = LinkRules.Warning(r);
                     break;
-                case "net-map-8": case "net-map-one": case "net-map-pick": case "net-map-via": case "net-map-4": case "net-map-2": case "net-map-1":
+                case "net-map-8": case "net-map-one": case "net-map-pick": case "net-map-via": case "net-map-why": case "net-map-log": case "net-map-4": case "net-map-2": case "net-map-1":
                     int many = name == "net-map-4" ? 5 : name == "net-map-2" ? 2 : name == "net-map-1" ? 1 : 8;
                     r = NewRoom(many); InRoom(r, true); ClickText = "OpenMap"; Crowded = many == 8;
                     foreach (Member m in r.Members) m.Id += "-member";
@@ -398,6 +400,23 @@ namespace DeCheLan
                         if (name == "net-map-via") { NetMap.PicturePair = new[] { r.Members[1].Id, r.Members[3].Id }; foreach (int e in new[] { 1, 3 }) { LinkReport q = LinkReport.Read(r.Members[e].Status.Links); LinkReport.LinkLine g = q.Lines[LinkRules.Short(r.Members[4 - e].Id)]; g.Ms = 61; g.Way = 'v'; r.Members[e].Status.Links = q.Write(); } }
                     }
                     if (many == 2) Ways(r, 0, 1, 31);
+                    NetMap.PictureLog = name == "net-map-log";
+                    if (name == "net-map-why" || name == "net-map-log")
+                    {
+                        for (int i = 0; i < 8; i++)
+                        {
+                            LinkReport q = LinkReport.Read(r.Members[i].Status.Links); q.Net = i == 1 ? "kw" : i == 3 ? "kn" : i == 5 ? "kh6" : "kup6"; q.Auto = i == 2;
+                            foreach (int o in new[] { 0, 2, 3 }) { LinkReport.LinkLine g; if (i == 1 && q.Lines.TryGetValue(LinkRules.Short(r.Members[o].Id), out g)) { g.Way = 'r'; g.Ms = 174; } if (i == o && q.Lines.TryGetValue(LinkRules.Short(r.Members[1].Id), out g)) { g.Way = 'r'; g.Ms = 174; } }
+                            r.Members[i].Status.Links = q.Write();
+                        }
+                        NetMap.PicturePair = new[] { r.Members[1].Id, r.Members[3].Id };
+                        if (name == "net-map-log")
+                        {
+                            LinkDiary l = new LinkDiary(null, delegate { }); DateTime t = Now.ToUniversalTime(); l.Step(r, t.AddMinutes(-9)); for (int i = 0; i < 70; i++) l.Step(r, t.AddMinutes(-9).AddSeconds(i));
+                            string u = LinkRules.Short(r.Members[1].Id), v = LinkRules.Short(r.Members[3].Id), z = LinkRules.Short(r.Members[2].Id); if (string.CompareOrdinal(u, v) > 0) { string x = u; u = v; v = x; }
+                            r.Via = u + ">" + z + ">" + v + ":t"; l.Step(r, t.AddMinutes(-6)); _s.NetLog = l.All;
+                        }
+                    }
                     break;
                 case "history":
                 case "history-empty":
@@ -577,6 +596,7 @@ namespace DeCheLan
         }
         public void Invite(string id) { Set(delegate(AppState s) { List<Person> l = CoreUtil.Copy(s.People); foreach (Person p in l) if (p.Id == id) p.Invite = "got"; s.People = l; }); }
         public void AnswerInvite(string key, bool yes) { Set(delegate(AppState s) { s.InviteAsk = null; }); }
+        public void SetAutoCarry(bool on) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = s.Settings.GameDir; st.AutoCarry = on; s.Settings = st; }); }
         public void InstallPath() { Set(delegate(AppState s) { s.PathMissing = false; }); }
         public void AnswerHelp(string key, bool yes) { Set(delegate(AppState s) { s.HelpAsk = null; }); }
         public void RemoveDdraw() { Say("Bản thử giao diện: không có gì để gỡ.", CheckLevel.Warn); }

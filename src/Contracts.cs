@@ -432,6 +432,7 @@ namespace DeCheLan
         public string HelpSaid;                         // which help was offered already (GameHelp), "borderless,cnc"
         public int SlowUps;                             // how often the game came up slowly since the last offer
         public bool UseDdraw;                           // the player let us install cnc-ddraw
+        public bool AutoCarry;                          // two others with a weak way may go over this PC without asking the player each time
         public bool PathAsked;                          // Windows was asked once for the path service (IPathService); never again by itself
     }
 
@@ -476,6 +477,7 @@ namespace DeCheLan
         public List<string> Quiet = new List<string>();         // PCs of the group network that are on, but not in HLTPlay: last name, "" = unknown (PeerNames)
         public RoomInvite InviteAsk;                    // somebody invites; null = nobody
         public HelpAsk HelpAsk;                         // an offer because the game does not open or is slow (IAppHelp); null = none
+        public List<NetEvent> NetLog = new List<NetEvent>();     // the diary of the network map, oldest first
         public DetourAsk DetourAsk;                     // a question about a detour (LinkRules.AskFor); null = none
         public bool CanStart;                           // host: the start button works
         public string StartHint;                        // why it does not work yet / what will happen
@@ -533,5 +535,5 @@ namespace DeCheLan
         public string Stay;                             // Pick: the button that leaves it to ZeroTier, with the ping
         public List<DetourChoice> Choices = new List<DetourChoice>();
     }
-    public sealed class DetourChoice { public string Id, Name; public int Ms; }
+    public sealed class DetourChoice { public string Id, Name; public int Ms; public bool Auto; }          // Auto = says yes by itself
 }

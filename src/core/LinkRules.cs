@@ -6,16 +6,20 @@ using System.Text;
 
 namespace DeCheLan
 {
-    /// <summary>One member's report, MemberStatus.Links: "1;port;path;forward|id,ms,loss,way|..."</summary>
+    /// <summary>One member's report, MemberStatus.Links: "1;port;path;forward;auto;net|id,ms,loss,way|...". Clients before 0.3.15 neither send nor read what comes after "forward".</summary>
     public sealed class LinkReport
     {
-        public int Port; public bool Path, Forward;     // Path = the service is installed
+        public int Port; public bool Path, Forward, Auto;     // Path = the service is installed; Auto = carries others without asking
+        public string Net = "";                         // signs of that network, letters of Signs; "" = not known
+        /// <summary>k looked at, b UDP blocked, w WARP, v another VPN, c shared address of the provider, r router behind another one, h router with a new port for every partner,
+        /// n router does not answer to UPnP, u it does, p it has a public address, 6 has IPv6.</summary>
+        public const string Signs = "kbwvcrhnup6";
         public readonly Dictionary<string, LinkLine> Lines = new Dictionary<string, LinkLine>();
         public sealed class LinkLine { public int Ms, Loss; public char Way; }     // d direct, r over a server of ZeroTier, v detour over a member, ? not known
 
         public string Write()
         {
-            StringBuilder b = new StringBuilder("1;" + Port + ";" + (Path ? 1 : 0) + ";" + (Forward ? 1 : 0));
+            StringBuilder b = new StringBuilder("1;" + Port + ";" + (Path ? 1 : 0) + ";" + (Forward ? 1 : 0) + ";" + (Auto ? 1 : 0) + ";" + Net);
             List<string> ids = new List<string>(Lines.Keys); ids.Sort(StringComparer.Ordinal);
             foreach (string id in ids) b.Append('|').Append(id).Append(',').Append(Lines[id].Ms).Append(',').Append(Lines[id].Loss).Append(',').Append(Lines[id].Way);
             return b.ToString();
@@ -27,7 +31,8 @@ namespace DeCheLan
             if (string.IsNullOrEmpty(s) || s.Length > 1000) return null;
             string[] p = s.Split('|'), h = p[0].Split(';'); LinkReport r = new LinkReport();
             if (h.Length < 4 || h[0] != "1" || !int.TryParse(h[1], out r.Port) || r.Port < 0 || r.Port > 65535) return null;
-            r.Path = h[2] == "1"; r.Forward = h[3] == "1";
+            r.Path = h[2] == "1"; r.Forward = h[3] == "1"; r.Auto = h.Length > 4 && h[4] == "1";
+            if (h.Length > 5) foreach (char c in Signs) if (h[5].IndexOf(c) >= 0) r.Net += c;
             for (int i = 1; i < p.Length && i <= 8; i++)
             {
                 string[] f = p[i].Split(','); LinkLine l = new LinkLine();
@@ -222,14 +227,101 @@ namespace DeCheLan
         {
             List<LinkPair> l = Pairs(room); l.RemoveAll(delegate(LinkPair p) { return Level(p) == 0; });
             if (l.Count == 0) return null;
-            l.Sort(delegate(LinkPair x, LinkPair y) { int c = Level(y).CompareTo(Level(x)); return c != 0 ? c : (y.Ms < 0 ? 99999 : y.Ms).CompareTo(x.Ms < 0 ? 99999 : x.Ms); });
-            LinkPair w = l[0]; string say = "Mạng yếu: " + Text(w) + (l.Count > 1 ? " (và " + (l.Count - 1) + " cặp nữa)" : "") + ".", a = Short(w.A.Id), b = Short(w.B.Id);
+            l.Sort(delegate(LinkPair x, LinkPair y) { int c = Level(y).CompareTo(Level(x)); if (c == 0) c = (y.Ms < 0 ? 99999 : y.Ms).CompareTo(x.Ms < 0 ? 99999 : x.Ms); return c != 0 ? c : string.CompareOrdinal(x.A.Id + x.B.Id, y.A.Id + y.B.Id); });
+            LinkPair w = l[0]; string weak = "Mạng yếu: " + Text(w) + (l.Count > 1 ? " (và " + (l.Count - 1) + " cặp nữa)" : "") + ".", say = Straight(w) ? weak : Apart(room, w, l), a = Short(w.A.Id), b = Short(w.B.Id);
             Detour d = Detour.Read(room.Via).Find(delegate(Detour x) { return (x.A == a && x.B == b) || (x.A == b && x.B == a); });
             if (d != null && d.State == Detour.Asked) return say + " Đang hỏi " + NameOf(room, d.C) + " cho nối nhờ.";
             if (d != null && d.State == Detour.Agreed && w.Way != 'v') { string yes = NameOf(room, d.C) + " đã đồng ý, đang chuyển đường."; return say + " " + yes; }
             if (d != null && d.Open) return say + " Chủ phòng đang chọn người nối giúp.";
             string lack = d == null ? Lacks(w) : null; if (lack != null) return say + " Muốn nối nhờ người khác trong phòng thì " + lack + " vào Cài đặt bấm «Cài phần nối vòng».";
-            return say + (w.Way == 'r' || w.Ms < 0 ? " Hai người này tắt VPN hoặc WARP, bật UPnP trên modem rồi vào lại phòng thì thường nối thẳng được." : " Cắm dây mạng thay WiFi, tắt tải file sẽ đỡ hơn.");
+            if (!Straight(w)) return say;
+            string cable = "Cắm dây mạng thay WiFi, tắt tải file sẽ đỡ hơn."; return say + " " + cable;
+        }
+
+        static bool Straight(LinkPair p) { return p.Ms >= 0 && p.Way != 'r'; }
+
+        /// <summary>Who does not reach whom, and why: "Bao không nối thẳng được với Nam, Dũng (174 ms). Máy Bao đang bật WARP." l = all weak pairs, w among them.</summary>
+        static string Apart(RoomState room, LinkPair w, List<LinkPair> l)
+        {
+            Member bad = Blame(room, w); int n = 1; string say, x = CoreUtil.Name(w.A), y = CoreUtil.Name(w.B);
+            if (bad == null) { if (w.Ms < 0) say = x + " và " + y + " không thấy nhau."; else say = x + " và " + y + " không nối thẳng được với nhau (" + w.Ms + " ms)."; }
+            else
+            {
+                List<string> who = new List<string>(); foreach (LinkPair p in l) if (!Straight(p) && (p.A == bad || p.B == bad) && p.Ms < 0 == w.Ms < 0) who.Add(CoreUtil.Name(p.A == bad ? p.B : p.A));
+                n = who.Count; x = CoreUtil.Name(bad); y = string.Join(", ", who.ToArray());
+                if (w.Ms < 0) say = x + " không thấy máy của " + y + "."; else say = x + " không nối thẳng được với " + y + " (" + w.Ms + " ms).";
+            }
+            say += " " + string.Join(" ", Reasons(room, w, false).ToArray());
+            if (l.Count > n) { string more = "Còn " + (l.Count - n) + " cặp yếu nữa, xem Sơ đồ mạng."; say += " " + more; }
+            return say;
+        }
+
+        static LinkReport Rep(Member m) { return m.Status == null ? null : LinkReport.Read(m.Status.Links); }
+        static bool Sign(Member m, string any) { LinkReport r = Rep(m); return r != null && r.Net.IndexOfAny(any.ToCharArray()) >= 0; }
+
+        /// <summary>The end whose network is to blame for the missing direct way; null = cannot be told. First what surely is in the way, then who has trouble with several, then what only makes it harder.</summary>
+        public static Member Blame(RoomState room, LinkPair p)
+        {
+            bool a = Sign(p.A, "bwvcr"), b = Sign(p.B, "bwvcr"); if (a != b) return a ? p.A : p.B;
+            if (Many(room, p.A, p.B)) return p.A; if (Many(room, p.B, p.A)) return p.B;
+            foreach (string weak in new[] { "h", "n" }) { a = Sign(p.A, weak); b = Sign(p.B, weak); if (a != b) return a ? p.A : p.B; }
+            return null;
+        }
+
+        /// <summary>m has no direct way to several, the other one only not to him.</summary>
+        static bool Many(RoomState room, Member m, Member other) { int[] x = Around(room, m), y = Around(room, other); return x[0] >= 2 && y[0] == 1 && y[1] > 1; }
+
+        /// <summary>How many of his ways are not direct, and how many there are; a detour hides what is below it and counts as not direct.</summary>
+        static int[] Around(RoomState room, Member m)
+        {
+            int[] n = new int[2]; foreach (LinkPair p in Pairs(room)) if (p.A == m || p.B == m) { n[1]++; if (p.Way == 'v' || !Straight(p)) n[0]++; }
+            return n;
+        }
+
+        /// <summary>What was found on each of the two PCs, one sentence each. What was measured is said straight, what is only likely begins with "Có thể do". all = also what only makes it harder, although something worse is there.</summary>
+        static List<string> Reasons(RoomState room, LinkPair p, bool all)
+        {
+            List<string> l = new List<string>(); bool sure = Sign(p.A, "bwvcr") || Sign(p.B, "bwvcr");
+            foreach (Member m in new[] { p.A, p.B })
+            {
+                string n = CoreUtil.Name(m); LinkReport r = Rep(m);
+                if (Sign(m, "b")) l.Add("Máy " + n + " bị chặn UDP.");
+                if (Sign(m, "w")) l.Add("Máy " + n + " đang bật WARP.");
+                if (Sign(m, "v")) l.Add("Máy " + n + " đang bật VPN.");
+                if (Sign(m, "c")) l.Add("Nhà mạng của " + n + " dùng IP chung (CGNAT), modem không có IP riêng.");
+                if (Sign(m, "r")) l.Add("Modem của " + n + " nằm sau một router khác, hoặc nhà mạng dùng IP chung.");
+                if (sure && !all) continue;
+                if (Sign(m, "h") && !Sign(m, "cr")) l.Add("Có thể do modem của " + n + " mỗi lần nối đổi một cổng khác.");
+                if (Sign(m, "n")) l.Add("Có thể do modem của " + n + " chưa bật UPnP (hỏi không thấy trả lời).");
+                if (r != null && r.Net == "") l.Add(n + " dùng bản cũ nên chưa xem được máy bên đó.");
+            }
+            if (Many(room, p.A, p.B) || Many(room, p.B, p.A))
+            {
+                Member bad = Many(room, p.A, p.B) ? p.A : p.B; int[] x = Around(room, bad);
+                if (all || l.Count == 0) l.Add(CoreUtil.Name(bad) + " vướng với " + x[0] + " trên " + x[1] + " người, " + CoreUtil.Name(bad == p.A ? p.B : p.A) + " chỉ vướng với một, nên nhiều khả năng do mạng của " + CoreUtil.Name(bad) + ".");
+            }
+            if (l.Count == 0) l.Add("Chưa tìm ra lý do, hai máy đều không có dấu hiệu gì lạ.");
+            return l;
+        }
+
+        /// <summary>Why this pair has no direct way, as far as the two PCs can see it themselves, and what each of them can do; null = it has one.</summary>
+        public static string Why(RoomState room, LinkPair p)
+        {
+            if (Straight(p)) return null;
+            string say = string.Join(" ", Reasons(room, p, true).ToArray()); List<string> l = new List<string>();
+            foreach (Member m in new[] { p.A, p.B })
+            {
+                string n = CoreUtil.Name(m); LinkReport r = Rep(m);
+                if (Sign(m, "b")) l.Add("Cách sửa: " + n + " xem lại tường lửa, phần mềm diệt virus, hoặc đổi mạng khác.");
+                if (Sign(m, "w")) l.Add("Cách sửa: " + n + " tắt WARP rồi vào lại phòng.");
+                if (Sign(m, "v")) l.Add("Cách sửa: " + n + " tắt VPN rồi vào lại phòng.");
+                if (Sign(m, "c")) l.Add("Cách sửa: " + n + " gọi nhà mạng xin IP public.");
+                if (Sign(m, "r")) l.Add("Cách sửa: " + n + " cắm máy vào modem chính, hoặc gọi nhà mạng xin IP public.");
+                if (Sign(m, "n")) l.Add("Thử: " + n + " vào trang quản lý modem bật UPnP.");
+                if (r != null && r.Net == "") l.Add("Cách sửa: " + n + " cập nhật client lên bản mới.");
+            }
+            if (p.Ms < 0) l.Add("Hai người xem dòng Tường lửa trong Cài đặt."); l.Insert(0, say);
+            return string.Join("\n", l.ToArray());
         }
 
         /// <summary>Which end has no path service; null = both have it.</summary>
@@ -276,7 +368,7 @@ namespace DeCheLan
             foreach (Member m in room.Members)
             {
                 string c = Short(m.Id); if (c == null || c == a || c == b || !m.Online || !Leg(pairs, all, a, c) || !Leg(pairs, all, b, c)) continue;
-                l.Add(new DetourChoice { Id = c, Name = CoreUtil.Name(m), Ms = Find(pairs, a, c).Ms + Find(pairs, b, c).Ms });
+                l.Add(new DetourChoice { Id = c, Name = CoreUtil.Name(m), Ms = Find(pairs, a, c).Ms + Find(pairs, b, c).Ms, Auto = Rep(m) != null && Rep(m).Auto });
             }
             l.Sort(delegate(DetourChoice x, DetourChoice y) { return x.Ms != y.Ms ? x.Ms.CompareTo(y.Ms) : string.CompareOrdinal(x.Id, y.Id); });
             return l;
@@ -285,6 +377,13 @@ namespace DeCheLan
         public static bool Gains(LinkPair p, int over)
         {
             return over < BadMs && (p.Ms < 0 || p.Loss >= BadLoss || (over <= p.Ms - GainMs && over * 3 <= p.Ms * 2));
+        }
+
+        /// <summary>Whom to ask first: somebody who says yes by himself, if the way over him is good enough, else the quickest; null = nobody helps.</summary>
+        public static DetourChoice First(RoomState room, LinkPair p, string a, string b, ICollection<string> not, bool autoOnly)
+        {
+            List<DetourChoice> l = Choices(room, a, b).FindAll(delegate(DetourChoice c) { return Gains(p, c.Ms) && (not == null || !not.Contains(c.Id)); });
+            return l.Find(delegate(DetourChoice c) { return c.Auto; }) ?? (autoOnly || l.Count == 0 ? null : l[0]);
         }
 
         static string Now(LinkPair p) { return p == null ? "" : p.Ms < 0 ? "hiện không thấy nhau" : "hiện " + p.Ms + " ms" + (p.Loss >= WarnLoss ? ", mất " + p.Loss + "% gói tin" : ""); }
@@ -335,6 +434,7 @@ namespace DeCheLan
     {
         readonly Dictionary<string, DateTime> _badSince = new Dictionary<string, DateTime>(), _since = new Dictionary<string, DateTime>();
         readonly Dictionary<string, int> _before = new Dictionary<string, int>();
+        readonly Dictionary<string, HashSet<string>> _tried = new Dictionary<string, HashSet<string>>();      // pair -> who was asked for it already, so that two who do not help are not asked in turns
 
         static bool Same(Detour d, string a, string b) { return d.A == a && d.B == b; }
 
@@ -388,8 +488,14 @@ namespace DeCheLan
             foreach (Detour d in Detour.Read(room.Via))
             {
                 string k = d.A + d.B; bool there = d.C == Detour.ZeroTier || rep.ContainsKey(d.C);
-                if (!rep.ContainsKey(d.A) || !rep.ContainsKey(d.B)) { _badSince.Remove(k); continue; }
+                if (!rep.ContainsKey(d.A) || !rep.ContainsKey(d.B)) { _badSince.Remove(k); _tried.Remove(k); continue; }
                 LinkPair p = LinkRules.Find(pairs, d.A, d.B);
+                if (d.Open && waiting && p != null && p.Way != 'v')
+                {
+                    HashSet<string> not; if (!_tried.TryGetValue(k, out not)) _tried[k] = not = new HashSet<string>(); not.Add(d.C);
+                    DetourChoice c = LinkRules.Level(p) == 0 || LinkRules.Lacks(p) != null ? null : LinkRules.First(room, p, d.A, d.B, not, true);
+                    if (c != null) { log("links: " + d.Key + " " + d.State + " -> asks " + c.Name + ", who always says yes"); not.Add(c.Id); d.C = c.Id; d.State = Detour.Asked; _since.Remove(d.Key); }
+                }
                 if (d.State == Detour.Left || d.Open) { keep.Add(d); continue; }
                 if (!there) { log("links: " + d.Key + " ended, the one in the middle is gone"); _since.Remove(d.Key); _badSince.Remove(k); continue; }
                 if (!_since.ContainsKey(d.Key)) _since[d.Key] = now;
@@ -414,11 +520,11 @@ namespace DeCheLan
                 if (LinkRules.Level(p) == 0) { _badSince.Remove(k); continue; }
                 if (!_badSince.ContainsKey(k)) _badSince[k] = now;
                 if (!waiting || (now - _badSince[k]).TotalMilliseconds < LinkRules.BadForMs || LinkRules.Lacks(p) != null) continue;     // nobody is asked for something that cannot work
-                foreach (DetourChoice c in LinkRules.Choices(room, a, b))
+                _tried.Remove(k); DetourChoice c = LinkRules.First(room, p, a, b, null, false);
+                if (c != null)
                 {
-                    if (!LinkRules.Gains(p, c.Ms)) break;
                     Detour n = new Detour { A = a, B = b, C = c.Id, State = Detour.Asked }; keep.Add(n);
-                    log("links: " + LinkRules.Text(p) + " -> asks " + c.Name + ", about " + c.Ms + " ms"); break;
+                    log("links: " + LinkRules.Text(p) + " -> asks " + c.Name + ", about " + c.Ms + " ms");
                 }
             }
             return Detour.Write(keep);
