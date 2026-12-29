@@ -36,6 +36,7 @@ namespace DeCheLan
         HomePage _home;
         RoomPage _room;
         Action _confirmAction;
+        Festive.Sky _sky; Festive.Lights _lights; DispatcherTimer _snowTimer; readonly Decorator _confirmTop;
         IInputElement _focusBeforeOverlay;
         AppState _last;
         bool _hadPage;
@@ -51,6 +52,8 @@ namespace DeCheLan
 
             TitleBar = Ui.Find<FrameworkElement>(Root, "TitleBar");
             _pages = Ui.Find<Grid>(Root, "Pages");
+            _confirmTop = Ui.Find<Decorator>(Root, "ConfirmTop");
+            if (Festive.On) Dress();
             _busy = Ui.Find<Grid>(Root, "Busy");
             _busyText = Ui.Find<TextBlock>(Root, "BusyText");
             _confirm = Ui.Find<Grid>(Root, "Confirm");
@@ -134,7 +137,7 @@ namespace DeCheLan
         {
             if (s == null) return;
             _last = s;
-            try { RenderCore(s); }
+            try { DressPage(s); RenderCore(s); }
             catch (Exception e)
             {
                 Ui.Log("LỖI khi vẽ trạng thái: " + e);
@@ -277,7 +280,33 @@ namespace DeCheLan
             Flash(_statsCopyText);
         }
 
-        public void Stop() { if (_home != null) _home.Stop(); }
+        public void Stop() { if (_home != null) _home.Stop(); if (_room != null) _room.Stop(); if (_snowTimer != null) _snowTimer.Stop(); }
+
+        // ------------------------------------------------------------------ around Christmas
+        void Dress()
+        {
+            _pages.Margin = new Thickness(0, 13, 0, 0);          // room for the lights
+            _sky = new Festive.Sky(); Grid.SetRow(_sky, 3); Root.Children.Insert(Root.Children.IndexOf(_pages), _sky);
+            _lights = new Festive.Lights { Height = 26, VerticalAlignment = VerticalAlignment.Top }; Grid.SetRow(_lights, 1); Grid.SetRowSpan(_lights, 3); Root.Children.Insert(Root.Children.IndexOf(_pages) + 1, _lights);
+            Ui.Find<Grid>(Root, "Logo").Children.Add(Festive.Hat());
+            if (!Live || !SystemParameters.ClientAreaAnimation) return;         // Windows is set to show no animations
+            int n = 0; _snowTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
+            _snowTimer.Tick += delegate
+            {
+                Window w = Window.GetWindow(Root);
+                if (w == null || !w.IsVisible || w.WindowState == WindowState.Minimized || _last != null && _last.Game != null && _last.Game.Phase != GamePhase.None) return;     // nobody looks, or the PC has better things to do
+                _sky.Seconds += 0.05; _sky.InvalidateVisual();
+                if (++n % 18 == 0) { _lights.Beat++; _lights.InvalidateVisual(); }
+            };
+            _snowTimer.Start();
+        }
+
+        void DressPage(AppState s)
+        {
+            if (_sky == null) return;
+            double foot = s.Page == Page.Room ? 66 : s.Page == Page.Setup ? 64 : 0; if (_sky.Foot != foot) { _sky.Foot = foot; _sky.InvalidateVisual(); }
+            TextBlock g = Ui.Find<TextBlock>(Root, "Greeting"); g.Text = Lang.T(Festive.Greeting(Now())); Ui.Show(g, true);
+        }
 
         void SaveStats()
         {
@@ -361,6 +390,12 @@ namespace DeCheLan
         // ------------------------------------------------------------------ question
         public bool AskOpen { get { return _confirm.Visibility == Visibility.Visible; } }
 
+        /// <summary>The same with a sticker standing on the question.</summary>
+        public void Ask(string sticker, string title, string text, string yes, string no, Action onYes)
+        {
+            Ask(title, text, yes, no, onYes); FrameworkElement i = Festive.Sticker(sticker, 170); i.Margin = new Thickness(0, 0, 0, 8); _confirmTop.Child = i;
+        }
+
         public void Ask(string title, string text, string yes, string no, Action onYes)
         {
             Ui.Log("hỏi: " + title);
@@ -369,7 +404,7 @@ namespace DeCheLan
             _confirmYes.Content = Lang.T(yes);
             _confirmNo.Content = Lang.T(no);
             _confirmAction = onYes; _confirmNoAction = null; _linkOpen = null;
-            _confirmChoices.Children.Clear(); Ui.Show(_confirmYes, true); Ui.Show(_confirmNo, true); _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnDanger");
+            _confirmTop.Child = null; _confirmChoices.Children.Clear(); Ui.Show(_confirmYes, true); Ui.Show(_confirmNo, true); _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnDanger");
             _focusBeforeOverlay = Keyboard.FocusedElement;
             _confirm.Visibility = Visibility.Visible;
             _pages.IsEnabled = false;
@@ -407,6 +442,7 @@ namespace DeCheLan
             {
                 IAppPeople ppl = (IAppPeople)App; string key = inv.Key;
                 Ask(inv.FromName + " mời bạn vào chơi", "«" + inv.RoomName + "», đang có " + inv.Players + "/8 người.", "Vào phòng", "Để sau", delegate { ppl.AnswerInvite(key, true); });
+                _confirmTop.Child = Festive.Caller("Vào chơi anh em ơi!", 170);
                 _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary"); _linkOpen = want; LinkQuestions++;
                 _confirmNoAction = delegate { ppl.AnswerInvite(key, false); }; return;
             }

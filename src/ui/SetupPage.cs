@@ -20,7 +20,7 @@ namespace DeCheLan
         readonly MainView _view;
         readonly IApp _app;
 
-        readonly TextBlock _title, _sub, _gameText, _adapterHint, _displayHint, _checkSummary, _fixText, _goHint, _goText;
+        readonly TextBlock _title, _sub, _gameText, _adapterHint, _checkSummary, _fixText, _goHint, _goText;
         readonly TextBox _nick, _dir;
         readonly Button _browse, _recheck, _fix, _go;
         readonly Path _gameIcon, _adapterIcon, _goIcon;
@@ -54,7 +54,6 @@ namespace DeCheLan
             _modeFull = Ui.Find<RadioButton>(Root, "ModeFull");
             _modeWindow = Ui.Find<RadioButton>(Root, "ModeWindow");
             _modeBorderless = Ui.Find<RadioButton>(Root, "ModeBorderless");
-            _displayHint = Ui.Find<TextBlock>(Root, "DisplayHint");
             _checkSpin = Ui.Find<FrameworkElement>(Root, "CheckSpin");
             _recheck = Ui.Find<Button>(Root, "Recheck");
             _checkSummary = Ui.Find<TextBlock>(Root, "CheckSummary");
@@ -75,7 +74,6 @@ namespace DeCheLan
             _dir.KeyDown += delegate(object s, KeyEventArgs e) { if (e.Key == Key.Enter) { CommitDir(); e.Handled = true; } };
             _browse.Click += delegate { BrowseForGame(); };
             _save = Ui.Find<TextBox>(Root, "SaveDir");
-            _saveHint = Ui.Find<TextBlock>(Root, "SaveHint");
             _save.LostKeyboardFocus += delegate { CommitSave(); };
             _save.KeyDown += delegate(object o, System.Windows.Input.KeyEventArgs e) { if (e.Key == System.Windows.Input.Key.Enter) CommitSave(); };
             _version = Ui.Find<TextBlock>(Root, "Version");
@@ -104,8 +102,11 @@ namespace DeCheLan
                 ComboBoxItem it = lang.SelectedItem as ComboBoxItem; IAppLanguage a = _app as IAppLanguage;
                 if (it != null && a != null && it.Uid != Lang.Code) _view.Do("SetLanguage " + it.Uid, delegate { a.SetLanguage(it.Uid); });
             };
+            Ui.Find<ScrollViewer>(Root, "Scroll").SizeChanged += delegate { FitSticker(); };
+            Ui.Find<Button>(Root, "OtherDirs").Click += delegate { _otherDirs = !_otherDirs; if (_s != null) UpdateSuggest(_s, _s.Settings ?? new Settings()); };
             Ui.Find<RadioButton>(Root, "CloseHides").Checked += delegate { CloseQuits(false); };
             Ui.Find<RadioButton>(Root, "CloseQuits").Checked += delegate { CloseQuits(true); };
+            Ui.Find<RadioButton>(Root, "LookNoel").Checked += delegate { Look(false); }; Ui.Find<RadioButton>(Root, "LookPlain").Checked += delegate { Look(true); };
             Ui.Find<RadioButton>(Root, "CarryAsk").Checked += delegate { Carry(false); };
             Ui.Find<RadioButton>(Root, "CarryAuto").Checked += delegate { Carry(true); };
             _recheck.Click += delegate { _view.Do("RecheckSetup", delegate { _app.RecheckSetup(); }); };
@@ -121,10 +122,10 @@ namespace DeCheLan
 
         void CloseQuits(bool on) { IAppTray t = _app as IAppTray; if (!_updating && t != null) _view.Do("SetCloseQuits " + on, delegate { t.SetCloseQuits(on); }); }
 
-        public static bool PictureLow;                  // pictures of the scenes: scrolled down
+        void Look(bool plain) { IAppLook l = _app as IAppLook; if (!_updating && l != null) _view.Do("SetPlainLook " + plain, delegate { l.SetPlainLook(plain); }); }
         void Carry(bool on) { IAppLinks l = _app as IAppLinks; if (!_updating && l != null) _view.Do("SetAutoCarry " + on, delegate { l.SetAutoCarry(on); }); }
 
-        bool _asking;
+        bool _asking, _otherDirs;
         /// <summary>Without a name nobody gets on: the box glows and says so, and the button at the bottom leads back to it.</summary>
         void ShowNickAsk(bool on)
         {
@@ -167,7 +168,7 @@ namespace DeCheLan
         }
 
         readonly TextBox _save;
-        readonly TextBlock _saveHint, _version;
+        readonly TextBlock _version;
 
         void CommitSave()
         {
@@ -241,7 +242,7 @@ namespace DeCheLan
                 Settings st = s.Settings ?? new Settings();
                 if (entering)
                 {
-                    _enterCode = false;
+                    _enterCode = false; _otherDirs = false;
                     _first = string.IsNullOrEmpty(st.Nickname) || string.IsNullOrEmpty(st.GameDir);
                     _save.Text = s.SaveDir ?? "";
                     _nick.Text = st.Nickname ?? "";
@@ -249,34 +250,24 @@ namespace DeCheLan
                     if (_nick.Text.Length == 0) Root.Dispatcher.BeginInvoke((Action)delegate { AskNick(false); }, DispatcherPriority.Input);
                 }
                 _title.Text = Lang.T(_first ? "Chào mừng đến HLTPlay" : "Cài đặt");
-                _sub.Text = Lang.T(_first
-                    ? "Làm một lần: đặt tên, chỉ thư mục game, để máy tự kiểm tra. Xong là vào sảnh chơi với anh em."
-                    : (string.IsNullOrEmpty(st.SaveDir) ? "Chọn chỗ lưu trận một lần, để nguyên cũng được, rồi bấm «Xong, về sảnh»." : "Đổi tên, thư mục game, chỗ lưu trận, mạng chơi chung hoặc kiểm tra lại máy."));
+                _sub.Text = Lang.T("Làm một lần: đặt tên, chỉ thư mục game, để máy tự kiểm tra. Xong là vào sảnh chơi với anh em.");
+                Ui.Show(_sub, _first); Ui.Show(Ui.Find<FrameworkElement>(Root, "Options"), !_first);
                 _goText.Text = Lang.T(_first ? "Vào sảnh" : s.Room != null ? "Xong, về phòng" : "Xong, về sảnh");
                 Ui.SyncBox(_nick, st.Nickname);
                 Ui.SyncBox(_dir, st.GameDir);
                 Ui.SyncBox(_save, s.SaveDir);
-                _saveHint.Text = Lang.T(string.IsNullOrEmpty(st.SaveDir)
-                    ? "Trận tự lưu vào đây để chơi tiếp khi rớt mạng. Để nguyên hoặc chọn chỗ khác."
-                    : "Trận tự lưu vào đây. Đổi chỗ thì các bản lưu cũ được chuyển theo.");
 
                 UpdateGame(s, st);
                 UpdateSuggest(s, st);
                 UpdateAdapters(s);
 
                 Ui.Find<RadioButton>(Root, "CloseHides").IsChecked = !st.CloseQuits; Ui.Find<RadioButton>(Root, "CloseQuits").IsChecked = st.CloseQuits;
-                Ui.Find<TextBlock>(Root, "CloseHint").Text = Lang.T(st.CloseQuits ? "Bấm X là rời nhóm và thoát. Lần sau mở lại phải chờ vào nhóm." : "Vẫn ở trong nhóm và nhận lời mời. Bấm biểu tượng cạnh đồng hồ để mở lại, chuột phải để thoát hẳn.");
-                if (PictureLow) Ui.Find<ScrollViewer>(Root, "Scroll").ScrollToEnd();
+                bool look = _app is IAppLook && Festive.Season(_view.Now()); Ui.Show(Ui.Find<FrameworkElement>(Root, "LookBox"), look); Ui.Show(Ui.Find<FrameworkElement>(Root, "LookLabel"), look);
+                Ui.Find<RadioButton>(Root, "LookNoel").IsChecked = !st.PlainLook; Ui.Find<RadioButton>(Root, "LookPlain").IsChecked = st.PlainLook;
                 Ui.Find<RadioButton>(Root, "CarryAsk").IsChecked = !st.AutoCarry; Ui.Find<RadioButton>(Root, "CarryAuto").IsChecked = st.AutoCarry;
-                Ui.Find<TextBlock>(Root, "CarryHint").Text = Lang.T(st.AutoCarry ? "Hai người trong phòng nối với nhau yếu thì tự đi qua máy bạn, không hỏi nữa. Tốn rất ít mạng." : "Hai người trong phòng nối với nhau yếu thì client hỏi bạn trước khi cho đi qua máy bạn.");
                 _modeFull.IsChecked = st.Display == DisplayMode.Full;
                 _modeWindow.IsChecked = st.Display == DisplayMode.Window;
                 _modeBorderless.IsChecked = st.Display == DisplayMode.Borderless;
-                _displayHint.Text = Lang.T(st.Display == DisplayMode.Full
-                    ? "Game chiếm cả màn hình như khi mở bình thường. Alt+Tab để ra ngoài."
-                    : st.Display == DisplayMode.Window
-                    ? "Game chạy trong một cửa sổ, dễ chuyển qua lại với HLTPlay và Zalo."
-                    : "Game phủ kín màn hình nhưng vẫn chuyển cửa sổ nhanh bằng Alt+Tab.");
 
                 Ui.Show(Ui.Find<DockPanel>(Root, "DdrawRow"), st.UseDdraw);
 
@@ -314,8 +305,7 @@ namespace DeCheLan
                 string kind = g.Kind == GameKind.HD ? "Bản HD" : (g.Kind == GameKind.R2R ? "Bản R2R (gốc)" : "Đế Chế");
                 string text = kind + ", dùng được.";
                 if (groups.Count > 0) text += " Bộ dữ liệu: " + string.Join(", ", groups.ToArray()) + ".";
-                text += " Bản HD và R2R chơi chung với nhau được.";
-                SetLine(_gameIcon, _gameText, CheckLevel.Ok, text);
+                SetLine(_gameIcon, _gameText, CheckLevel.Ok, text); _dir.ToolTip = Lang.T(text + " Bản HD và R2R chơi chung với nhau được.");
             }
         }
 
@@ -337,7 +327,11 @@ namespace DeCheLan
                     if (list.Count < 3) list.Add(f);
                 }
             string sig = string.Join("|", list.ToArray());
-            Ui.Show(_suggestBox, list.Count > 0);
+            // with a folder that works the others wait behind a small button
+            bool works = s.Setup != null && s.Setup.Game != null && string.IsNullOrEmpty(s.Setup.Game.Problem) && !string.IsNullOrEmpty(st.GameDir);
+            Button other = Ui.Find<Button>(Root, "OtherDirs"); Ui.Show(other, works && list.Count > 0);
+            other.ToolTip = Lang.T("Thấy " + list.Count + " thư mục khác trên máy"); Ui.Find<Path>(Root, "OtherDirsIcon").RenderTransform = new ScaleTransform(1, _otherDirs ? -1 : 1, 5.5, 5.5);
+            Ui.Show(_suggestBox, list.Count > 0 && (!works || _otherDirs));
             if (sig == _suggestSig) return;
             _suggestSig = sig;
             _suggest.Children.Clear();
@@ -362,7 +356,7 @@ namespace DeCheLan
                 b.Content = row;
                 b.Click += delegate
                 {
-                    _dir.Text = folder;
+                    _dir.Text = folder; _otherDirs = false;
                     _view.Do("SetGameDir (gợi ý)", delegate { _app.SetGameDir(folder); });
                 };
                 _suggest.Children.Add(b);
@@ -380,7 +374,8 @@ namespace DeCheLan
             if (s.AllNets && list.Count > 1 && n.Adapter != null) hint = "Tìm phòng trên mọi mạng của máy. Phòng bạn tạo thì mở trên: " + NetSummary.Kind(s, n.Adapter) + ".";
             if (s.Room != null) hint = "Đang ở trong phòng nên mạng giữ nguyên. Muốn đổi thì rời phòng trước.";
             if (list.Count == 0) hint = "Không thấy kết nối mạng nào. Cắm dây mạng hoặc bật Wi-Fi, rồi bấm «Kiểm tra lại».";
-            SetLine(_adapterIcon, _adapterHint, n.Level, hint);
+            SetLine(_adapterIcon, _adapterHint, n.Level, hint); _adapter.ToolTip = Lang.T(hint);
+            Ui.Show(Ui.Find<FrameworkElement>(Root, "AdapterLine"), n.Level != CheckLevel.Ok || list.Count == 0);       // a line only for what is wrong
         }
 
         void UpdateChecks(AppState s)
@@ -424,7 +419,7 @@ namespace DeCheLan
                 Border row = new Border();
                 row.BorderBrush = Ui.B("Line");
                 row.BorderThickness = new Thickness(0, firstRow ? 0 : 1, 0, 0);
-                row.Padding = new Thickness(0, 9, 0, 10);
+                row.Padding = new Thickness(0, 6, 0, 7);
                 firstRow = false;
                 DockPanel d = new DockPanel();
                 string key = c.Level == CheckLevel.Ok ? "Ok" : (c.Level == CheckLevel.Warn ? "Warn" : "Bad");
@@ -440,7 +435,8 @@ namespace DeCheLan
                 t.FontSize = 13;
                 t.TextWrapping = TextWrapping.Wrap;
                 sp.Children.Add(t);
-                if (!string.IsNullOrEmpty(c.Detail))
+                bool fine = c.Level == CheckLevel.Ok && c.Action == null; if (fine && !string.IsNullOrEmpty(c.Detail)) row.ToolTip = Lang.T(c.Detail);
+                if (!string.IsNullOrEmpty(c.Detail) && !fine)
                 {
                     TextBlock dt = new TextBlock();
                     dt.Text = Lang.T(c.Detail);
@@ -501,7 +497,7 @@ namespace DeCheLan
             Border row = new Border();
             row.BorderBrush = Ui.B("Line");
             row.BorderThickness = new Thickness(0, 1, 0, 0);
-            row.Padding = new Thickness(0, 9, 0, 2);
+            row.Padding = new Thickness(0, 6, 0, 0);
             DockPanel d = new DockPanel();
             Path ic = Ui.Icon(icon, 17, Ui.B(key));
             ic.VerticalAlignment = VerticalAlignment.Top;
@@ -614,6 +610,14 @@ namespace DeCheLan
             w.Children.Add(b); return b;
         }
 
+        bool _fine;
+        /// <summary>Only when the page still fits into the window with him.</summary>
+        void FitSticker()
+        {
+            Decorator d = Ui.Find<Decorator>(Root, "ReadySticker"); bool show = _fine && Ui.Find<ScrollViewer>(Root, "Scroll").ActualHeight >= 540 && !_enterCode;
+            if (show && d.Child == null) d.Child = Festive.Sticker("moianh", 124); Ui.Show(d, show);
+        }
+
         void UpdateGo(AppState s)
         {
             Settings st = s.Settings ?? new Settings();
@@ -630,6 +634,7 @@ namespace DeCheLan
             _go.IsEnabled = !hasNick || (gameOk && !s.SetupBusy);           // without a name it leads to the name box
             _go.Opacity = hasNick ? 1 : 0.6; ShowNickAsk(!hasNick);
             _goHint.Text = Lang.T(hint);
+            _fine = level == CheckLevel.Ok; FitSticker();
             _goIcon.Data = Ui.G(level == CheckLevel.Ok ? "IcOk" : "IcInfo");
             _goIcon.Fill = Ui.B(level == CheckLevel.Ok ? "Ok" : (_go.IsEnabled || !hasNick ? "Warn" : "Ink2"));
         }

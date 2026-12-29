@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using System.Windows.Shapes;
 
 namespace DeCheLan
@@ -118,6 +119,7 @@ namespace DeCheLan
             };
             _saveNow.Click += delegate { _view.Do("SaveNow", delegate { _app.SaveNow(); }); };
             _start.Click += delegate { Action a = _startAction; if (a != null) a(); };
+            F<ScrollViewer>("LeftScroll").SizeChanged += delegate { FitCaller(); }; ((FrameworkElement)F<ScrollViewer>("LeftScroll").Content).SizeChanged += delegate { FitCaller(); };
             Root.SizeChanged += delegate(object s, SizeChangedEventArgs e)
             {
                 double w = e.NewSize.Width < 1040 ? 316 : 352;
@@ -137,7 +139,7 @@ namespace DeCheLan
             if (MainView.MatchRunning(_s))
             {
                 bool host = _s.IsHost;
-                _view.Ask("Rời phòng khi trận đang chạy?",
+                _view.Ask("conguoi", "Rời phòng khi trận đang chạy?",
                     (_s.Room.Phase == RoomPhase.Playing && _s.Game != null && CoreUtil.IsInMatch(_s.Game.Phase)
                         ? "Tự rời giữa trận thì tính là thua: game của bạn bị đóng, trận kết thúc và đội bạn thua. Ai rớt mạng thì không bị tính."
                         : "Game của bạn sẽ bị đóng và trận dừng lại với cả phòng. Trận vẫn được lưu, sau này mở lại phòng là chơi tiếp được.")
@@ -223,6 +225,7 @@ namespace DeCheLan
                 Ui.Show(_prepPanel, r.Phase == RoomPhase.Preparing);
                 Ui.Show(_playPanel, r.Phase == RoomPhase.Playing);
                 Ui.Show(_intPanel, r.Phase == RoomPhase.Interrupted);
+                UpdateCaller(s, r, load);
                 if (r.Phase == RoomPhase.Preparing) UpdatePrep(r, load, c, saveClock);
                 if (r.Phase == RoomPhase.Playing) UpdatePlay(r, game, load, c);
                 int dropAt = game.DropAtMs;
@@ -444,6 +447,64 @@ namespace DeCheLan
                 if (save != null && x.Hash == save.Hash) sel = it;
             }
             _savePick.SelectedItem = sel;
+        }
+
+        // ------------------------------------------------------------------ the man who calls
+        // several for each situation, taken by chance: a name = the sticker st-NAME.png, a sentence = the man with this shout
+        static readonly string[] Ready = { "ok", "quang", "moianh", "xem", "Chẵn đội rồi, chiến thôi!" }, Full = { "Đủ 8 người, chiến luôn!", "ok", "quang", "moianh" },
+            Guest = { "emoi", "Chủ phòng ơi, bắt đầu đi!", "noiit", "tim", "conguoi" }, NotYet = { "noiit", "Từ từ, còn vướng kìa!", "itumi" }, Away = { "amtham", "Có người rớt mạng, đợi tí!", "itumi" },
+            Alone = { "Có mỗi mình à, gọi anh em đi!", "tim", "amtham" }, Odd = { "Lẻ người rồi, gọi thêm đi!", "emoi", "noiit", "phim" }, Old = { "xem", "Chơi tiếp trận cũ nào!", "quang", "ok" },
+            OldWaits = { "Chờ đủ đội hình cũ đã!", "emoi", "noiit", "amtham" }, Again = { "Đủ người rồi, chiến tiếp!", "ok", "quang" },
+            Enters = { "quang", "ok", "moianh", "xem" }, Plays = { "phim", "xem", "moianh", "noiit", "conguoi" }, Rests = { "raubun", "tim", "noiit", "amtham" }, Broken = { "itumi", "amtham", "noiit", "conguoi" };
+        const int ChangeSeconds = 25;
+        readonly Random _chance = new Random(); string _shout, _said; string[] _pool; DateTime _saidAt;
+
+        DispatcherTimer _callTimer; bool _callLoad;
+        public void Stop() { if (_callTimer != null) _callTimer.Stop(); }
+        void CallAgain() { if (_s != null && _s.Page == Page.Room && _s.Room != null && (DateTime.UtcNow - _saidAt).TotalSeconds >= ChangeSeconds) UpdateCaller(_s, _s.Room, _callLoad); }
+
+        void UpdateCaller(AppState s, RoomState r, bool load)
+        {
+            _callLoad = load;
+            if (_view.Live && _callTimer == null) { _callTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; _callTimer.Tick += delegate { CallAgain(); }; _callTimer.Start(); }
+            int n = r.Members.Count; bool away = false; foreach (Member m in r.Members) if (!m.Online) away = true;
+            string panel = null; string[] pool;     // while a match runs or stands still he is in the panel at the top, below the seats there is little room
+            if (r.Phase == RoomPhase.Preparing) { panel = "PrepSticker"; pool = Enters; }
+            else if (r.Phase == RoomPhase.Playing) { panel = "PlaySticker"; pool = s.Game != null && s.Game.Phase == GamePhase.Paused ? Rests : Plays; }
+            else if (r.Phase == RoomPhase.Interrupted) { if (away || !s.CanStart) { panel = "IntSticker"; pool = Broken; } else pool = Again; }
+            else if (away) pool = Away;
+            else if (n == 1) pool = Alone;
+            else if (load) pool = s.CanStart ? Old : OldWaits;
+            else if (n % 2 == 1) pool = Odd;
+            else if (!s.IsHost) pool = Guest;
+            else pool = !s.CanStart ? NotYet : n == 8 ? Full : Ready;
+
+            DateTime t = DateTime.UtcNow;
+            if (pool != _pool || Math.Abs((t - _saidAt).TotalSeconds) >= ChangeSeconds)
+            {
+                string old = _said; _pool = pool; _saidAt = t;
+                if (!_view.Live) _said = pool[0]; else do _said = pool[_chance.Next(pool.Length)]; while (_said == old);        // never the same twice in a row
+            }
+            Panel("PrepSticker", panel == "PrepSticker" ? _said : null, 112); Panel("PlaySticker", panel == "PlaySticker" ? _said : null, 108); Panel("IntSticker", panel == "IntSticker" ? _said : null, 124);
+            string below = panel == null ? _said : null; bool shout = below != null && below.IndexOf(' ') > 0;
+            Viewbox v = F<Viewbox>("Caller");
+            if (below != _shout) { _shout = below; v.Child = below == null ? null : shout ? Festive.Caller(below, 150) : Festive.Sticker(below, 170); }
+            v.Margin = new Thickness(0, 0, 0, shout ? 0 : 5);            // a sticker has its own edge all around
+            FitCaller();
+        }
+
+        void Panel(string place, string sticker, double height)
+        {
+            Decorator d = F<Decorator>(place); if ((d.Tag as string) != sticker) { d.Tag = sticker; d.Child = sticker == null ? null : Festive.Sticker(sticker, height); }
+            Ui.Show(d, sticker != null);
+        }
+
+        /// <summary>As tall as the space below the seats allows, gone when that is too little.</summary>
+        void FitCaller()
+        {
+            Viewbox v = F<Viewbox>("Caller"); ScrollViewer l = F<ScrollViewer>("LeftScroll"); FrameworkElement c = (FrameworkElement)l.Content;
+            double h = Math.Min(v.Child is Image ? 170 : 150, l.ActualHeight - c.DesiredSize.Height - 4 - v.Margin.Bottom); bool room = _shout != null && c.DesiredSize.Height > 0 && h >= (v.Child is Image ? 84 : 64);
+            Ui.Show(v, room); if (room) v.Height = h;
         }
 
         void UpdatePrep(RoomState r, bool load, string c, string saveClock)
@@ -894,7 +955,7 @@ namespace DeCheLan
                 {
                     string id = _memberId, name = _memberName;
                     if (id == null) return;
-                    _page._view.Ask("Mời " + name + " ra khỏi phòng?", name + " sẽ phải vào lại phòng nếu muốn chơi tiếp.", "Mời ra", "Thôi",
+                    _page._view.Ask("ngoai", "Mời " + name + " ra khỏi phòng?", name + " sẽ phải vào lại phòng nếu muốn chơi tiếp.", "Mời ra", "Thôi",
                         delegate { _page._app.Kick(id); });
                 };
             }

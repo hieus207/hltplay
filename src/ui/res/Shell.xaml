@@ -21,15 +21,15 @@
       <ColumnDefinition Width="Auto"/>
     </Grid.ColumnDefinitions>
     <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
-      <Grid Width="22" Height="22">
-        <Path Data="{DynamicResource IcSunDisk}" Fill="{DynamicResource New}" Stretch="None"/>
-        <Path Data="{DynamicResource IcTemple}" Fill="{DynamicResource Bronze}" Stretch="None"/>
-        <Grid.LayoutTransform>
-          <ScaleTransform ScaleX="0.9167" ScaleY="0.9167"/>
-        </Grid.LayoutTransform>
+      <Grid x:Name="Logo" Width="24" Height="24">
+        <!-- the small program icon, src/ui/icon/icon-small.xaml -->
+        <Rectangle><Rectangle.Fill><DrawingBrush Viewbox="0,0,64,64" ViewboxUnits="Absolute"><DrawingBrush.Drawing>
+          <DrawingGroup><GeometryDrawing Brush="#00000000" Geometry="M0,0 H64 V64 H0 Z"/><GeometryDrawing Geometry="M0.399,32 A31.6,31.6 0 1 1 63.6,32 A31.6,31.6 0 1 1 0.399,32 Z" Brush="#2B140C"/><GeometryDrawing Geometry="M1.800,32 A30.2,30.2 0 1 1 62.2,32 A30.2,30.2 0 1 1 1.800,32 Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FFE58A" Offset="0"/><GradientStop Color="#E09A2B" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing><GeometryDrawing Geometry="M5.399,32 A26.6,26.6 0 1 1 58.6,32 A26.6,26.6 0 1 1 5.399,32 Z"><GeometryDrawing.Brush><RadialGradientBrush Center="0.5,0.42" GradientOrigin="0.5,0.36" RadiusX="0.75" RadiusY="0.75"><GradientStop Color="#3A3F4B" Offset="0"/><GradientStop Color="#0E1016" Offset="1"/></RadialGradientBrush></GeometryDrawing.Brush></GeometryDrawing><DrawingGroup><DrawingGroup.Transform><TransformGroup><ScaleTransform ScaleX="0.86" ScaleY="0.86"/><RotateTransform Angle="0" CenterX="0" CenterY="0"/><TranslateTransform X="4.48" Y="4.879"/></TransformGroup></DrawingGroup.Transform><GeometryDrawing Geometry="M6,35 C3,12 17,2 32,2 C47,2 61,12 58,35 L46,35 V26 H18 V35 Z" Brush="#2B140C"><GeometryDrawing.Pen><Pen Brush="#2B140C" Thickness="4" LineJoin="Round" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen></GeometryDrawing><GeometryDrawing Geometry="M6,35 C3,12 17,2 32,2 C47,2 61,12 58,35 L46,35 V26 H18 V35 Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FF6A4A" Offset="0"/><GradientStop Color="#D22C22" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing><GeometryDrawing Geometry="M15,37 C15,20 23,13 32,13 C41,13 49,20 49,37 C49,48 45,56 36.6,62 L35,48 H29 L27.4,62 C19,56 15,48 15,37 Z" Brush="#2B140C"><GeometryDrawing.Pen><Pen Brush="#2B140C" Thickness="4" LineJoin="Round" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen></GeometryDrawing><GeometryDrawing Geometry="M15,37 C15,20 23,13 32,13 C41,13 49,20 49,37 C49,48 45,56 36.6,62 L35,48 H29 L27.4,62 C19,56 15,48 15,37 Z"><GeometryDrawing.Brush><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FFE48E" Offset="0"/><GradientStop Color="#D8922A" Offset="1"/></LinearGradientBrush></GeometryDrawing.Brush></GeometryDrawing><GeometryDrawing Geometry="M18,36 C23,32.6 29,34 30,39 V47.6 H27.6 C22,46.6 18.6,43 18,36 Z M46,36 C41,32.6 35,34 34,39 V47.6 H36.4 C42,46.6 45.4,43 46,36 Z" Brush="#2B140C"/></DrawingGroup></DrawingGroup>
+        </DrawingBrush.Drawing></DrawingBrush></Rectangle.Fill></Rectangle>
       </Grid>
       <TextBlock FontFamily="{DynamicResource Display}" FontSize="16" Foreground="{DynamicResource Ink}" Margin="9,0,0,1" VerticalAlignment="Center" TextOptions.TextFormattingMode="Ideal"><Run Text="HLT" Foreground="{DynamicResource Bronze}" FontWeight="Bold"/><Run Text="Play"/></TextBlock>
     </StackPanel>
+    <TextBlock x:Name="Greeting" Grid.Column="1" Visibility="Collapsed" FontFamily="{DynamicResource Display}" FontStyle="Italic" FontSize="13.5" Foreground="{DynamicResource Bronze}" Margin="16,1,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextOptions.TextFormattingMode="Ideal"/>
     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
       <Button x:Name="StatsBtn" Style="{DynamicResource BtnGhost}" Height="28" Padding="9,0" Visibility="Collapsed" ToolTip="Các trận đã đấu, kill, dân, giờ lên đời, timeline">
         <StackPanel Orientation="Horizontal">
@@ -125,7 +125,9 @@
 
   <!-- a question -->
   <Grid x:Name="Confirm" Grid.Row="3" Background="{DynamicResource Scrim}" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
-    <Border Style="{DynamicResource Card}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="26,22,26,20" BorderBrush="{DynamicResource Line2}" Width="440">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Decorator x:Name="ConfirmTop" HorizontalAlignment="Center"/>
+    <Border Style="{DynamicResource Card}" Padding="26,22,26,20" BorderBrush="{DynamicResource Line2}" Width="440">
       <StackPanel>
         <TextBlock x:Name="ConfirmTitle" Style="{DynamicResource H2}" TextWrapping="Wrap"/>
         <TextBlock x:Name="ConfirmText" Style="{DynamicResource Body}" Foreground="{DynamicResource Ink2}" Margin="0,10,0,0" LineHeight="19"/>
@@ -136,5 +138,6 @@
         </StackPanel>
       </StackPanel>
     </Border>
+    </StackPanel>
   </Grid>
 </Grid>

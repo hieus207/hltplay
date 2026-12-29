@@ -81,6 +81,8 @@
       <ColumnDefinition x:Name="SideCol" Width="352"/>
     </Grid.ColumnDefinitions>
 
+    <!-- the man who calls, where the seats leave room for him; he stands on the bar at the bottom -->
+    <Viewbox x:Name="Caller" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"/>
     <ScrollViewer x:Name="LeftScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
       <StackPanel Margin="20,14,8,6">
 
@@ -88,6 +90,7 @@
         <Border x:Name="PrepPanel" Margin="0,0,8,12" Padding="16,12" CornerRadius="4" BorderThickness="1" Background="{DynamicResource Bg2}" BorderBrush="{DynamicResource Line2}" Visibility="Collapsed">
           <DockPanel LastChildFill="True">
             <ContentControl x:Name="PrepSpin" DockPanel.Dock="Left" Style="{DynamicResource Spinner}" Width="26" Height="26" Margin="2,0,16,0" VerticalAlignment="Center"/>
+            <Decorator x:Name="PrepSticker" DockPanel.Dock="Right" Margin="14,-5,-6,-5" VerticalAlignment="Center"/>
             <StackPanel VerticalAlignment="Center">
               <TextBlock x:Name="PrepTitle" Style="{DynamicResource H2}" TextWrapping="Wrap"/>
               <TextBlock x:Name="PrepText" Style="{DynamicResource Small}" FontSize="13" Margin="0,3,0,0"/>
@@ -102,7 +105,9 @@
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="1"/>
               <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
+            <Decorator x:Name="PlaySticker" Grid.Column="3" Margin="0,6,10,6" VerticalAlignment="Center"/>
             <StackPanel Margin="20,10,20,12" VerticalAlignment="Center" MinWidth="112">
               <TextBlock x:Name="PlayLabel" Text="Đồng hồ trận" Style="{DynamicResource Muted}" HorizontalAlignment="Center"/>
               <TextBlock x:Name="PlayClock" Style="{DynamicResource Clock}" FontSize="40" HorizontalAlignment="Center" Margin="0,-3,0,0" Text="0:00"/>
@@ -123,6 +128,7 @@
         <Border x:Name="IntPanel" Margin="0,0,8,12" Padding="16,12,16,13" CornerRadius="4" BorderThickness="1" Background="{DynamicResource WarnTint}" BorderBrush="{DynamicResource WarnLine}" Visibility="Collapsed">
           <DockPanel LastChildFill="True">
             <Path DockPanel.Dock="Left" Data="{DynamicResource IcWarn}" Fill="{DynamicResource Warn}" Width="26" Height="26" Stretch="Uniform" Margin="2,2,16,0" VerticalAlignment="Top"/>
+            <Decorator x:Name="IntSticker" DockPanel.Dock="Right" Margin="14,-4,-6,-5" VerticalAlignment="Center"/>
             <StackPanel>
               <TextBlock x:Name="IntTitle" Style="{DynamicResource H2}" TextWrapping="Wrap"/>
               <TextBlock x:Name="IntWho" Style="{DynamicResource Body}" Margin="0,4,0,0"/>

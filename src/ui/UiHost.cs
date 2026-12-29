@@ -90,8 +90,11 @@ namespace DeCheLan
         {
             Directory.CreateDirectory(outDir);
             List<BitmapSource> groupShots = new List<BitmapSource>();
+            string only = Environment.GetEnvironmentVariable("DCL_SCENES");          // part of the name: only these
             foreach (string name in FakeApp.SceneNames)
             {
+                if (!string.IsNullOrEmpty(only) && name.IndexOf(only, StringComparison.Ordinal) < 0) continue;
+                bool noel = name.StartsWith("noel-", StringComparison.Ordinal); if (Festive.On != noel) { Festive.On = noel; Ui.NewTheme(); }
                 FakeApp app = FakeApp.Scene(name);
                 BitmapSource big = RenderOne(app, 1100, 700, 1.0);
                 Save(big, System.IO.Path.Combine(outDir, name + ".png"));
@@ -186,7 +189,8 @@ namespace DeCheLan
 
         public MainWindow(IApp app)
         {
-            _app = app;
+            _app = app; AppState first = null; try { first = app.State; } catch (Exception e) { Ui.Log("LỖI đọc trạng thái: " + e); }
+            Festive.On = Look(first); Ui.NewTheme();
             Title = "HLTPlay";
             Width = 1100; Height = 700; MinWidth = 960; MinHeight = 600;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -243,6 +247,8 @@ namespace DeCheLan
             View.SetMaximized(WindowState == WindowState.Maximized);
             _frame.Child = View.Root;
         }
+
+        static bool Look(AppState s) { return Festive.Season(DateTime.Now) && (s == null || s.Settings == null || !s.Settings.PlainLook); }
 
         string _language;
 
@@ -344,6 +350,11 @@ namespace DeCheLan
                     MakeView(); _tray.Menu(); View.Render(s); _linkQuestions = View.LinkQuestions;
                 }
             }
+            if (Look(s) != Festive.On)
+            {
+                Festive.On = !Festive.On; Ui.NewTheme(); Ui.Log("giao diện Noel: " + Festive.On);
+                Background = Ui.B("Bg1"); _frame.BorderBrush = Ui.B("Line2"); MakeView(); View.Render(s); _linkQuestions = View.LinkQuestions;
+            }
             View.Render(s);
             bool hides = s.Settings == null || !s.Settings.CloseQuits; _tray.Visible = hides || !IsVisible && IsLoaded;
             GamePhase g = s.Game != null ? s.Game.Phase : GamePhase.None;
@@ -389,7 +400,7 @@ namespace DeCheLan
             if (!MainView.MatchRunning(s)) { Ui.Log("đóng chương trình"); return; }
             e.Cancel = true;
             if (View.AskOpen) return;
-            View.Ask("Đóng HLTPlay khi trận đang chạy?",
+            View.Ask("conguoi", "Đóng HLTPlay khi trận đang chạy?",
                 "Game của bạn sẽ bị đóng và trận dừng lại với cả phòng. Trận vẫn được lưu, mở lại chương trình là chơi tiếp được.",
                 "Đóng chương trình", "Ở lại",
                 delegate { _closeConfirmed = true; Dispatcher.BeginInvoke(new Action(Close)); });

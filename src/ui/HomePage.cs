@@ -284,6 +284,9 @@ namespace DeCheLan
                 action = "Mở Cài đặt để chọn mạng";
                 _emptyClick = delegate { _view.Do("OpenSetup", delegate { _app.OpenSetup(); }); };
             }
+            bool call = !s.RoomsBusy && n.Level == CheckLevel.Ok && s.InviteAsk == null;           // everything is fine, only nobody has begun; not twice while he stands on an invitation
+            Decorator man = Ui.Find<Decorator>(Root, "EmptyCallerPlace"); if (call && man.Child == null) man.Child = Festive.Caller("Tạo phòng đi anh em!", 132);
+            Ui.Show(Ui.Find<FrameworkElement>(Root, "EmptyCaller"), call); Ui.Show(Ui.Find<FrameworkElement>(Root, "EmptyCamp"), !call);
             Ui.Show(_emptyAction, action != null);
             if (action != null) _emptyAction.Content = Lang.T(action);
         }

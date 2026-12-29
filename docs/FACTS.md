@@ -320,3 +320,15 @@ The id of the session is a hash of the session name, so every PC knows it; addre
 - New match, somebody does not get in after two tries and 3 or more people are left: nobody's game is closed. When the others start in the game, he is taken out of `Plan.Order`/`Colours` and his game is closed. (Before: the running match was ended for all after about 2 minutes.)
 - **The ad-hoc group network of ZeroTier (29.x) carries no broadcast, and rooms were found only through addresses met since the program start.** Now `known.txt` in the profile keeps everybody ever met (50, newest first; first filled from the logs), the search also asks everybody in the people list, and "p" packets carry the addresses of others (`WDisc.know`). Not checked between two real PCs yet.
 - Rows of the lobby, read from the exe: host gives a newcomer the first row i with `[comm+0x16d4+4*i] == 0` (0x421271); 0 empty, 2 person, 4 computer; DirectPlay id at `comm+0x1564+4*i`.
+
+## Christmas look and the man who calls (0.3.16, 29/12)
+- `ui/Festive.cs`: 1 December to 6 January, unless `Settings.PlainLook`. `Festive.On` is decided before a window is built; `Ui.LoadXaml` then swaps the colours of the theme in the XAML text (`Paint`), so a new hex colour in the XAML files needs a partner in `Festive.Colours`. A change makes a new `MainView`, as for the language.
+- Snow and forest lie behind the pages, so whatever has to stay readable needs its own background. 20 pictures a second, about 5 % of one core; stands still while the window is hidden or minimised or a game runs.
+- `Festive.Caller(shout, height)`: the sticker (`sticker.png`) with its shout, all year. Empty room list, invitation, room page (as tall as the space below the seats, gone under 64 px).
+- `Festive.Sticker(name, height)`: ready stickers with their own words, `st-NAME.png`, 320 px high. Room: below the seats (at least 84 px) or, in a match, in the panel at the top (`RoomPage.UpdateCaller`, `Panel`). Each situation has a list, one is taken by chance and changed every 25 s; pictures take the first. Also on the questions for leaving and sending somebody out, in the empty history, on the settings page when all is well.
+- Pictures: `--shots`, scenes "noel-..." are the usual scenes in this look.
+- Settings page (0.3.16): one page without scrolling in a window of 1100 x 700. One line per choice, explanations in the tooltips; a line of text only for what is wrong. Check items that are fine show their detail in the tooltip.
+
+## Program icon (0.3.16, 29/12)
+- A Roman helmet with a red crest and laurel in a gold ring. Vector sources: `src/ui/icon/icon.xaml` (with laurel, 40 px and up) and `src/ui/icon/icon-small.xaml` (helmet only, up to 32 px: the laurel turns to noise there). They are not embedded; `src/ui/app.ico` is made from them (nine sizes, 256 as PNG, the others as bitmaps).
+- The logo in the title bar is a copy of the small one, written into `Shell.xaml` (`Logo`). Change both together. The Santa hat of the season sits on top of it.

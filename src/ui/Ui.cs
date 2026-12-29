@@ -53,7 +53,7 @@ namespace DeCheLan
         {
             using (Stream s = OpenResource(fileName))
             {
-                try { using (StreamReader r = new StreamReader(s, Encoding.UTF8)) return XamlReader.Parse(Lang.Xaml(r.ReadToEnd())); }
+                try { using (StreamReader r = new StreamReader(s, Encoding.UTF8)) return XamlReader.Parse(Festive.Paint(Lang.Xaml(r.ReadToEnd()))); }
                 catch (Exception e)
                 {
                     Log("XAML " + fileName + ": " + e.Message);
@@ -73,6 +73,9 @@ namespace DeCheLan
                 return _theme;
             }
         }
+
+        /// <summary>The colours change (Festive.On): what is built from now on reads the theme again.</summary>
+        public static void NewTheme() { _theme = null; }
 
         public static Brush B(string key) { return (Brush)Theme[key]; }
         public static Geometry G(string key) { return (Geometry)Theme[key]; }

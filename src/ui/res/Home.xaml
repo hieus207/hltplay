@@ -64,7 +64,11 @@
     <!-- nobody is there -->
     <Border x:Name="Empty" Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="4" Visibility="Collapsed">
       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440" Margin="24,16">
-        <Viewbox Width="76" Height="46" HorizontalAlignment="Center" Margin="0,0,0,12">
+        <StackPanel x:Name="EmptyCaller" Visibility="Collapsed" Margin="0,0,0,14">
+          <Decorator x:Name="EmptyCallerPlace" HorizontalAlignment="Center"/>
+          <Rectangle Height="2" Fill="{DynamicResource Line2}"/>
+        </StackPanel>
+        <Viewbox x:Name="EmptyCamp" Width="76" Height="46" HorizontalAlignment="Center" Margin="0,0,0,12">
           <Canvas Width="76" Height="46">
             <!-- an empty camp: the sun behind the wall -->
             <Path Fill="{DynamicResource Line2}" Data="M38,8 A14,14 0 0 1 52,22 C52,26 50.5,29.5 48,32 H28 C25.5,29.5 24,26 24,22 A14,14 0 0 1 38,8 Z" Opacity="0.75"/>

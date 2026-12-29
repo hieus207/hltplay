@@ -201,6 +201,8 @@ static partial class CoreTest
         s.Run(120000); Check(!a.Vlan.Calls.Contains("tidy"), "open window: old groups stay silenced"); a.App.WindowHidden(true); s.Run(30000); a.App.WindowHidden(false); s.Run(60000); Check(!a.Vlan.Calls.Contains("tidy"), "opened again in time: nothing");
         a.App.WindowHidden(true); s.Run(70000); Check(a.Vlan.Calls.FindAll(delegate(string x) { return x == "tidy"; }).Count == 1, "hidden for a minute: tidied"); s.Run(200000); Check(a.Vlan.Calls.FindAll(delegate(string x) { return x == "tidy"; }).Count == 1, "once per group");
         a.App.SetCloseQuits(true); a.App.TrayTold(); s.Run(500); Check(a.S.Settings.CloseQuits && a.S.Settings.TrayTold, "choice for the X is kept");
+        a.App.SetPlainLook(true); a.App.SetAutoCarry(true); a.App.SetDisplay(DisplayMode.Window); s.Run(500); Check(a.S.Settings.CloseQuits && a.S.Settings.PlainLook && a.S.Settings.AutoCarry && a.S.Settings.Display == DisplayMode.Window, "one choice in the settings leaves the others alone");
+        a.App.SetPlainLook(false); a.App.SetAutoCarry(false); s.Run(500); Check(a.S.Settings.CloseQuits && !a.S.Settings.PlainLook && !a.S.Settings.AutoCarry && a.S.Settings.Display == DisplayMode.Window, "also when it is taken back");
 
         // reports from other PCs are not trusted
         Check(LinkReport.Read("1;99999;1;1") == null && LinkReport.Read("x") == null && LinkReport.Read("1;5;1;1|abc,1,1,d").Lines.Count == 0, "bad reports are left out");

@@ -8,5 +8,5 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyCompany("HLTPlay")]
 [assembly: AssemblyCopyright("© 2026 HLTPlay")]
 [assembly: ComVisible(false)]
-[assembly: AssemblyVersion("0.3.15.0")]
-[assembly: AssemblyFileVersion("0.3.15.0")]
+[assembly: AssemblyVersion("0.3.16.0")]
+[assembly: AssemblyFileVersion("0.3.16.0")]

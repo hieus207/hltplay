@@ -403,6 +403,7 @@ namespace DeCheLan
 
     /// <summary>The language of the window.</summary>
     public interface IAppLanguage { void SetLanguage(string code); }
+    public interface IAppLook { void SetPlainLook(bool plain); }      // Settings.PlainLook
 
     public interface IAppTray
     {
@@ -433,6 +434,7 @@ namespace DeCheLan
         public int SlowUps;                             // how often the game came up slowly since the last offer
         public bool UseDdraw;                           // the player let us install cnc-ddraw
         public bool AutoCarry;                          // two others with a weak way may go over this PC without asking the player each time
+        public bool PlainLook;                          // no snow and lights around Christmas (ui/Festive.cs)
         public bool PathAsked;                          // Windows was asked once for the path service (IPathService); never again by itself
     }
 

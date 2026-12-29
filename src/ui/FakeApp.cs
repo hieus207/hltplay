@@ -7,7 +7,7 @@ using System.Threading;
 
 namespace DeCheLan
 {
-    internal sealed class FakeApp : IApp, IAppVlan, IAppUpdate, IAppHistory, IAppLinks, IAppPeople, IAppTray, IAppLanguage, IAppHelp
+    internal sealed class FakeApp : IApp, IAppVlan, IAppUpdate, IAppHistory, IAppLinks, IAppPeople, IAppTray, IAppLanguage, IAppLook, IAppHelp
     {
         public string PlayerId { get { return "7c1f0a94be2d4d0b9f3e65a1c8d27e40"; } }
         public void ConnectSite(string link) { bool on = link != null; Set(delegate(AppState s) { s.Site = new SiteState { On = on, Linked = on, Host = "c.example.com", Text = on ? "Đã nối c.example.com. Trận 4v4 tự gửi khi kết thúc." : null }; }); }
@@ -26,7 +26,8 @@ namespace DeCheLan
             "room-preparing", "room-lobby", "room-playing", "room-paused-load",
             "room-interrupted-host", "room-interrupted-guest", "room-leave-question",
             "help-cnc", "help-xarena", "help-slow", "setup-ddraw", "setup-low", "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-why", "net-map-log", "net-map-4", "net-map-2", "net-map-1",
-            "stats-8", "stats-hover", "stats-2", "history", "history-empty"
+            "stats-8", "stats-hover", "stats-2", "history", "history-empty",
+            "noel-home-rooms", "noel-home-empty", "noel-invite-ask", "noel-room-new-host", "noel-room-invite", "noel-room-playing", "noel-room-load-host", "noel-room-interrupted-host", "noel-room-new-guest", "noel-room-preparing", "noel-room-paused-load", "noel-room-problems", "noel-room-leave-question", "noel-history-empty", "noel-setup-low", "noel-history"
         };
 
         AppState _s = new AppState();
@@ -63,6 +64,8 @@ namespace DeCheLan
         // ================================================================== data
         const string Me = "me00000000000000000000000000000a";
 
+        /// <summary>A copy with everything that was chosen so far.</summary>
+        static Settings Same(Settings o) { Settings n = new Settings(); foreach (System.Reflection.FieldInfo f in typeof(Settings).GetFields()) f.SetValue(n, f.GetValue(o)); return n; }
         static Settings MySettings()
         {
             Settings st = new Settings();
@@ -279,7 +282,7 @@ namespace DeCheLan
         public static FakeApp Scene(string name)
         {
             FakeApp a = new FakeApp();
-            a.Build(name);
+            a.Build(name.StartsWith("noel-", StringComparison.Ordinal) ? name.Substring(5) : name);        // the same scene around Christmas
             return a;
         }
 
@@ -305,7 +308,7 @@ namespace DeCheLan
                     _s.Settings.UseDdraw = true; goto case "setup-ok";
                 case "setup-low":
                 case "setup-ok":
-                    SetupPage.PictureLow = name == "setup-low"; if (name == "setup-low") _s.Settings.AutoCarry = true;
+                    if (name == "setup-low") _s.Settings.AutoCarry = true;
                     _s.PathMissing = true;
                     _s.Page = Page.Setup;
                     break;
@@ -508,15 +511,16 @@ namespace DeCheLan
         }
 
         // ================================================================== a little life, for trying the window by hand
-        public void SetNickname(string name) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = name; st.GameDir = s.Settings.GameDir; s.Settings = st; }); }
-        public void SetGameDir(string dir) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = dir; s.Settings = st; s.Setup = Report(true, s.Vlan != null && s.Vlan.Phase == VlanPhase.Ready); }); }
+        public void SetNickname(string name) { Set(delegate(AppState s) { Settings st = Same(s.Settings); st.Nickname = name; s.Settings = st; }); }
+        public void SetGameDir(string dir) { Set(delegate(AppState s) { Settings st = Same(s.Settings); st.GameDir = dir; s.Settings = st; s.Setup = Report(true, s.Vlan != null && s.Vlan.Phase == VlanPhase.Ready); }); }
         public void SetSaveDir(string dir) { Set(delegate(AppState s) { s.SaveDir = dir; }); }
         public void SetAdapter(string adapterId) { Set(delegate(AppState s) { s.AllNets = adapterId == "*"; if (!s.AllNets) s.AdapterId = adapterId; foreach (AdapterInfo a in s.Adapters) if (a.Id == adapterId) s.MyIp = a.Ip; }); }
-        public void SetCloseQuits(bool quits) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = s.Settings.GameDir; st.CloseQuits = quits; s.Settings = st; }); }
+        public void SetCloseQuits(bool quits) { Set(delegate(AppState s) { Settings st = Same(s.Settings); st.CloseQuits = quits; s.Settings = st; }); }
         public void TrayTold() { }
+        public void SetPlainLook(bool plain) { Set(delegate(AppState s) { Settings st = Same(s.Settings); st.PlainLook = plain; s.Settings = st; }); }
         public void SetLanguage(string code) { Set(delegate(AppState s) { s.Settings.Language = code; }); }
         public void WindowHidden(bool hidden) { }
-        public void SetDisplay(DisplayMode mode) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = s.Settings.GameDir; st.Display = mode; s.Settings = st; }); }
+        public void SetDisplay(DisplayMode mode) { Set(delegate(AppState s) { Settings st = Same(s.Settings); st.Display = mode; s.Settings = st; }); }
         public void RecheckSetup() { Set(delegate(AppState s) { s.SetupBusy = true; }); Later(900, delegate { Set(delegate(AppState s) { s.SetupBusy = false; }); }); }
         public void FixSetup() { Set(delegate(AppState s) { s.SetupBusy = true; }); Later(1500, delegate { Set(delegate(AppState s) { s.SetupBusy = false; s.Setup = Report(true, false); }); Say("Đã sửa xong. Máy sẵn sàng để chơi.", CheckLevel.Ok); }); }
         public void GoHome() { Set(delegate(AppState s) { s.Page = Page.Home; }); }
@@ -596,7 +600,7 @@ namespace DeCheLan
         }
         public void Invite(string id) { Set(delegate(AppState s) { List<Person> l = CoreUtil.Copy(s.People); foreach (Person p in l) if (p.Id == id) p.Invite = "got"; s.People = l; }); }
         public void AnswerInvite(string key, bool yes) { Set(delegate(AppState s) { s.InviteAsk = null; }); }
-        public void SetAutoCarry(bool on) { Set(delegate(AppState s) { Settings st = MySettings(); st.Nickname = s.Settings.Nickname; st.GameDir = s.Settings.GameDir; st.AutoCarry = on; s.Settings = st; }); }
+        public void SetAutoCarry(bool on) { Set(delegate(AppState s) { Settings st = Same(s.Settings); st.AutoCarry = on; s.Settings = st; }); }
         public void InstallPath() { Set(delegate(AppState s) { s.PathMissing = false; }); }
         public void AnswerHelp(string key, bool yes) { Set(delegate(AppState s) { s.HelpAsk = null; }); }
         public void RemoveDdraw() { Say("Bản thử giao diện: không có gì để gỡ.", CheckLevel.Warn); }

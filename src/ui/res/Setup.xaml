@@ -6,10 +6,10 @@
   </Grid.RowDefinitions>
 
   <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-    <Grid Margin="32,20,32,20" MaxWidth="1180">
+    <Grid Margin="28,12,28,10" MaxWidth="1180">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="28"/>
+        <ColumnDefinition Width="1.12*"/>
+        <ColumnDefinition Width="24"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
       <Grid.RowDefinitions>
@@ -17,122 +17,128 @@
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
-      <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,18">
-        <TextBlock x:Name="Title" Style="{DynamicResource H1}" Text="Cài đặt"/>
-        <TextBlock x:Name="Sub" Style="{DynamicResource Small}" FontSize="13" Margin="0,4,0,0"/>
+      <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,8">
+        <TextBlock x:Name="Title" Style="{DynamicResource H1}" FontSize="23" Text="Cài đặt"/>
+        <TextBlock x:Name="Sub" Style="{DynamicResource Small}" Margin="0,3,0,2"/>
+      </StackPanel>
+      <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,0,0">
+        <TextBlock x:Name="Version" Style="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+        <Button x:Name="CheckUpdate" Style="{DynamicResource BtnGhost}" Height="28" Padding="9,0" FontSize="12" Content="Kiểm tra cập nhật"/>
+        <Button x:Name="Source" Style="{DynamicResource BtnGhost}" Height="28" Padding="9,0" FontSize="12" Content="GitHub"/>
+        <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcGlobe}" Width="14" Height="14" Margin="10,0,6,0"/>
+        <ComboBox x:Name="Language" Height="28" MinWidth="104" FontSize="12" ToolTip="Ngôn ngữ / Language"/>
       </StackPanel>
 
-      <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0">
-        <TextBlock x:Name="Version" Style="{DynamicResource Small}" VerticalAlignment="Center"/>
-        <Button x:Name="CheckUpdate" Style="{DynamicResource Btn}" Height="30" Margin="12,0,0,0" Content="Kiểm tra cập nhật"/>
-        <Button x:Name="Source" Style="{DynamicResource Btn}" Height="30" Margin="8,0,0,0" Content="Mã nguồn GitHub"/>
-        <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcGlobe}" Width="15" Height="15" Margin="16,0,6,0"/>
-        <TextBlock Style="{DynamicResource Small}" Text="Language" VerticalAlignment="Center"/>
-        <ComboBox x:Name="Language" Height="30" MinWidth="104" Margin="8,0,0,0" ToolTip="Ngôn ngữ / Language"/>
-      </StackPanel>
-
-      <!-- what the player tells us -->
-      <StackPanel Grid.Row="1" Grid.Column="0">
-        <TextBlock Style="{DynamicResource H3}" Text="Tên của bạn"/>
-        <Grid x:Name="NickBox" Margin="0,6,0,0">
-          <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
-          <TextBox x:Name="Nick" MaxLength="20" Height="36" FontSize="14" Tag="Tên bạn bè sẽ thấy trong phòng"/>
-          <Border x:Name="NickGlow" Margin="-4" CornerRadius="6" BorderThickness="3" BorderBrush="{DynamicResource Warn}" IsHitTestVisible="False" Visibility="Collapsed"/>
-        </Grid>
-        <TextBlock x:Name="NickAsk" Text="▲ Gõ tên của bạn vào đây rồi mới vào sảnh được." Margin="0,9,0,0" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Warn}" Visibility="Collapsed"/>
-
-        <TextBlock Style="{DynamicResource H3}" Text="Thư mục game Đế Chế" Margin="0,20,0,0"/>
-        <Grid Margin="0,6,0,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <TextBox x:Name="Dir" Height="36" Tag="Chưa chọn thư mục"/>
-          <Button x:Name="Browse" Grid.Column="1" Style="{DynamicResource Btn}" Height="36" Margin="8,0,0,0">
-            <StackPanel Orientation="Horizontal">
-              <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcFolder}" Width="14" Height="14" Margin="0,0,8,0"/>
-              <TextBlock Text="Chọn thư mục…"/>
-            </StackPanel>
-          </Button>
-        </Grid>
-        <DockPanel x:Name="GameInfo" Margin="0,8,0,0" LastChildFill="True">
-          <Path x:Name="GameIcon" DockPanel.Dock="Left" Data="{DynamicResource IcOk}" Fill="{DynamicResource Ok}" Width="14" Height="14" Stretch="Uniform" Margin="1,2,8,0" VerticalAlignment="Top"/>
-          <TextBlock x:Name="GameText" Style="{DynamicResource Small}"/>
-        </DockPanel>
-        <StackPanel x:Name="SuggestBox" Margin="0,10,0,0">
-          <TextBlock x:Name="SuggestLabel" Style="{DynamicResource Muted}" Text="Tìm thấy trên máy này, bấm để chọn:" Margin="0,0,0,6"/>
-          <StackPanel x:Name="Suggest"/>
+      <!-- one line for each: name on the left, choice on the right; the long explanations are in the tooltips -->
+      <Grid Grid.Row="1" VerticalAlignment="Top">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="142"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Style="{DynamicResource H3}" Grid.Row="0" Text="Tên của bạn" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0"/>
+        <StackPanel Grid.Column="1" Margin="0,4,0,4">
+          <Grid x:Name="NickBox">
+            <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+            <TextBox x:Name="Nick" MaxLength="20" Height="32" FontSize="13.5" Tag="Tên bạn bè sẽ thấy trong phòng"/>
+            <Border x:Name="NickGlow" Margin="-4" CornerRadius="6" BorderThickness="3" BorderBrush="{DynamicResource Warn}" IsHitTestVisible="False" Visibility="Collapsed"/>
+          </Grid>
+          <TextBlock x:Name="NickAsk" Text="▲ Gõ tên của bạn vào đây rồi mới vào sảnh được." Margin="0,8,0,2" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Warn}" Visibility="Collapsed"/>
         </StackPanel>
-
-        <TextBlock Style="{DynamicResource H3}" Text="Thư mục lưu trận" Margin="0,20,0,0"/>
-        <Grid Margin="0,6,0,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-          </Grid.ColumnDefinitions>
-          <TextBox x:Name="SaveDir" Height="36"/>
-          <Button x:Name="SaveBrowse" Grid.Column="1" Style="{DynamicResource Btn}" Height="36" Margin="8,0,0,0">
+        <TextBlock Style="{DynamicResource H3}" Grid.Row="1" Text="Thư mục game" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0"/>
+        <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,4,0,4" LastChildFill="True">
+          <Button x:Name="OtherDirs" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Width="30" Height="32" Padding="0" Margin="6,0,0,0" Visibility="Collapsed">
+            <Path x:Name="OtherDirsIcon" Style="{DynamicResource Ico}" Data="{DynamicResource IcDown}" Width="11" Height="11"/>
+          </Button>
+          <Button x:Name="Browse" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Height="32" Padding="10,0" FontSize="12.5" Margin="6,0,0,0">
             <StackPanel Orientation="Horizontal">
-              <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcFolder}" Width="14" Height="14" Margin="0,0,8,0"/>
-              <TextBlock Text="Đổi chỗ lưu…"/>
+              <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcFolder}" Width="13" Height="13" Margin="0,0,7,0"/>
+              <TextBlock Text="Chọn…"/>
             </StackPanel>
           </Button>
-        </Grid>
-        <TextBlock x:Name="SaveHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
-
-        <TextBlock Style="{DynamicResource H3}" Text="Mạng để chơi chung" Margin="0,20,0,0"/>
-        <ComboBox x:Name="Adapter" Margin="0,6,0,0" Height="36"/>
-        <DockPanel Margin="0,8,0,0" LastChildFill="True">
-          <Path x:Name="AdapterIcon" DockPanel.Dock="Left" Data="{DynamicResource IcOk}" Fill="{DynamicResource Ok}" Width="14" Height="14" Stretch="Uniform" Margin="1,2,8,0" VerticalAlignment="Top"/>
-          <TextBlock x:Name="AdapterHint" Style="{DynamicResource Small}"/>
+          <TextBox x:Name="Dir" Height="32" Tag="Chưa chọn thư mục"/>
         </DockPanel>
-
-        <TextBlock Style="{DynamicResource H3}" Text="Màn hình game" Margin="0,20,0,0"/>
-        <Grid Margin="0,6,0,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="8"/>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="8"/>
-            <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
-          <RadioButton x:Name="ModeFull" GroupName="disp" Style="{DynamicResource Seg}" Height="36" Content="Full màn hình"/>
-          <RadioButton x:Name="ModeWindow" GroupName="disp" Grid.Column="2" Style="{DynamicResource Seg}" Height="36" Content="Trong cửa sổ"/>
-          <RadioButton x:Name="ModeBorderless" GroupName="disp" Grid.Column="4" Style="{DynamicResource Seg}" Height="36" Content="Không viền"/>
-        </Grid>
-        <TextBlock x:Name="DisplayHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
-        <DockPanel x:Name="DdrawRow" Margin="0,10,0,0" Visibility="Collapsed">
-          <Button x:Name="DdrawRemove" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Height="32" Margin="12,0,0,0" Content="Gỡ cnc-ddraw"/>
+        <StackPanel Grid.Row="2" Grid.Column="1">
+          <DockPanel x:Name="GameInfo" Margin="0,2,0,4" LastChildFill="True">
+            <Path x:Name="GameIcon" DockPanel.Dock="Left" Data="{DynamicResource IcOk}" Fill="{DynamicResource Ok}" Width="13" Height="13" Stretch="Uniform" Margin="1,2,7,0" VerticalAlignment="Top"/>
+            <TextBlock x:Name="GameText" Style="{DynamicResource Small}"/>
+          </DockPanel>
+          <StackPanel x:Name="SuggestBox" Margin="0,2,0,2">
+            <TextBlock x:Name="SuggestLabel" Style="{DynamicResource Muted}" Text="Tìm thấy trên máy này, bấm để chọn:" Margin="0,0,0,5"/>
+            <StackPanel x:Name="Suggest"/>
+          </StackPanel>
+        </StackPanel>
+        <TextBlock Style="{DynamicResource H3}" Grid.Row="3" Text="Thư mục lưu trận" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0" ToolTip="Trận tự lưu vào đây để chơi tiếp khi rớt mạng. Đổi chỗ thì các bản lưu cũ được chuyển theo."/>
+        <DockPanel Grid.Row="3" Grid.Column="1" Margin="0,4,0,4" LastChildFill="True">
+          <Button x:Name="SaveBrowse" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Height="32" Padding="10,0" FontSize="12.5" Margin="6,0,0,0">
+            <StackPanel Orientation="Horizontal">
+              <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcFolder}" Width="13" Height="13" Margin="0,0,7,0"/>
+              <TextBlock Text="Đổi…"/>
+            </StackPanel>
+          </Button>
+          <TextBox x:Name="SaveDir" Height="32" ToolTip="Trận tự lưu vào đây để chơi tiếp khi rớt mạng. Đổi chỗ thì các bản lưu cũ được chuyển theo."/>
+        </DockPanel>
+        <TextBlock Style="{DynamicResource H3}" Grid.Row="4" Text="Mạng chơi chung" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0"/>
+        <StackPanel Grid.Row="4" Grid.Column="1" Margin="0,4,0,4">
+          <ComboBox x:Name="Adapter" Height="32"/>
+          <DockPanel x:Name="AdapterLine" Margin="0,6,0,2" LastChildFill="True">
+            <Path x:Name="AdapterIcon" DockPanel.Dock="Left" Data="{DynamicResource IcOk}" Fill="{DynamicResource Ok}" Width="13" Height="13" Stretch="Uniform" Margin="1,2,7,0" VerticalAlignment="Top"/>
+            <TextBlock x:Name="AdapterHint" Style="{DynamicResource Small}"/>
+          </DockPanel>
+        </StackPanel>
+        <!-- what may stay as it is; not shown at the very first start -->
+        <Grid x:Name="Options" Grid.Row="5" Grid.ColumnSpan="2">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="142"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Grid.ColumnSpan="2" Height="1" Background="{DynamicResource Line}" Margin="0,8,0,8"/>
+        <TextBlock Style="{DynamicResource H3}" Grid.Row="1" Text="Màn hình game" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0"/>
+        <UniformGrid Grid.Row="1" Grid.Column="1" Rows="1" Margin="0,4,-6,4">
+          <RadioButton x:Name="ModeFull" GroupName="disp" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Full màn hình" ToolTip="Game chiếm cả màn hình như khi mở bình thường. Alt+Tab để ra ngoài."/>
+          <RadioButton x:Name="ModeWindow" GroupName="disp" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Trong cửa sổ" ToolTip="Game chạy trong một cửa sổ, dễ chuyển qua lại với HLTPlay và Zalo."/>
+          <RadioButton x:Name="ModeBorderless" GroupName="disp" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Không viền" ToolTip="Game phủ kín màn hình nhưng vẫn chuyển cửa sổ nhanh bằng Alt+Tab."/>
+        </UniformGrid>
+        <DockPanel x:Name="DdrawRow" Grid.Row="2" Grid.Column="1" Margin="0,2,0,4" Visibility="Collapsed">
+          <Button x:Name="DdrawRemove" DockPanel.Dock="Right" Style="{DynamicResource Btn}" Height="30" Margin="10,0,0,0" Content="Gỡ cnc-ddraw"/>
           <TextBlock Style="{DynamicResource Muted}" VerticalAlignment="Center" Text="Game đang vẽ hình bằng cnc-ddraw của FunkyFr3sh, cài thêm vì DirectDraw của Windows không mở được game."/>
         </DockPanel>
-
-        <TextBlock Style="{DynamicResource H3}" Text="Khi bấm X để đóng cửa sổ" Margin="0,20,0,0"/>
-        <Grid Margin="0,6,0,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="8"/>
-            <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
-          <RadioButton x:Name="CloseHides" GroupName="close" Style="{DynamicResource Seg}" Height="36" Content="Xuống khay hệ thống"/>
-          <RadioButton x:Name="CloseQuits" GroupName="close" Grid.Column="2" Style="{DynamicResource Seg}" Height="36" Content="Thoát hẳn"/>
+        <TextBlock Style="{DynamicResource H3}" Grid.Row="3" Text="Khi bấm X (thoát)" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0"/>
+        <UniformGrid Grid.Row="3" Grid.Column="1" Rows="1" Margin="0,4,-6,4">
+          <RadioButton x:Name="CloseHides" GroupName="close" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Xuống khay" ToolTip="Vẫn ở trong nhóm và nhận lời mời. Bấm biểu tượng cạnh đồng hồ để mở lại, chuột phải để thoát hẳn."/>
+          <RadioButton x:Name="CloseQuits" GroupName="close" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Thoát hẳn" ToolTip="Bấm X là rời nhóm và thoát. Lần sau mở lại phải chờ vào nhóm."/>
+        </UniformGrid>
+        <TextBlock Style="{DynamicResource H3}" Grid.Row="4" Text="Nối nhờ qua máy này" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0" ToolTip="Hai người trong phòng nối với nhau yếu thì có thể đi qua máy bạn. Tốn rất ít mạng."/>
+        <UniformGrid Grid.Row="4" Grid.Column="1" Rows="1" Margin="0,4,-6,4">
+          <RadioButton x:Name="CarryAsk" GroupName="carry" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Hỏi tôi trước" ToolTip="Hai người trong phòng nối với nhau yếu thì client hỏi bạn trước khi cho đi qua máy bạn."/>
+          <RadioButton x:Name="CarryAuto" GroupName="carry" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Luôn đồng ý" ToolTip="Hai người trong phòng nối với nhau yếu thì tự đi qua máy bạn, không hỏi nữa. Tốn rất ít mạng."/>
+        </UniformGrid>
+        <TextBlock x:Name="LookLabel" Style="{DynamicResource H3}" Grid.Row="5" Text="Giao diện Noel" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0" ToolTip="Tự bật từ 1/12 đến 6/1. Đang chơi game thì tuyết đứng yên, không tốn máy."/>
+        <UniformGrid x:Name="LookBox" Grid.Row="5" Grid.Column="1" Rows="1" Margin="0,4,-6,4">
+          <RadioButton x:Name="LookNoel" GroupName="look" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Tuyết và đèn" ToolTip="Tự bật từ 1/12 đến 6/1. Đang chơi game thì tuyết đứng yên, không tốn máy."/>
+          <RadioButton x:Name="LookPlain" GroupName="look" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Như ngày thường" ToolTip="Không tuyết, không đèn, màu như mọi khi."/>
+        </UniformGrid>
         </Grid>
-        <TextBlock x:Name="CloseHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
-
-        <TextBlock Style="{DynamicResource H3}" Text="Nối nhờ qua máy này" Margin="0,20,0,0"/>
-        <Grid Margin="0,6,0,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="8"/>
-            <ColumnDefinition Width="*"/>
-          </Grid.ColumnDefinitions>
-          <RadioButton x:Name="CarryAsk" GroupName="carry" Style="{DynamicResource Seg}" Height="36" Content="Hỏi tôi trước"/>
-          <RadioButton x:Name="CarryAuto" GroupName="carry" Grid.Column="2" Style="{DynamicResource Seg}" Height="36" Content="Luôn đồng ý"/>
-        </Grid>
-        <TextBlock x:Name="CarryHint" Style="{DynamicResource Muted}" Margin="0,8,0,0"/>
-      </StackPanel>
+      </Grid>
 
       <!-- what we found out -->
-      <Border Grid.Row="1" Grid.Column="2" Style="{DynamicResource Card}" VerticalAlignment="Top" Padding="18,14,18,16">
+      <StackPanel Grid.Row="1" Grid.Column="2">
+      <Border Style="{DynamicResource Card}" Padding="16,10,16,12">
         <StackPanel>
           <Grid>
             <Grid.ColumnDefinitions>
@@ -151,14 +157,14 @@
             </Button>
           </Grid>
           <TextBlock x:Name="CheckSummary" Style="{DynamicResource Small}" Margin="0,4,0,0"/>
-          <Border x:Name="FixBox" Margin="0,14,0,0" Padding="14,12" CornerRadius="3" Background="{DynamicResource WarnTint}" BorderBrush="{DynamicResource WarnLine}" BorderThickness="1">
+          <Border x:Name="FixBox" Margin="0,9,0,0" Padding="12,8" CornerRadius="3" Background="{DynamicResource WarnTint}" BorderBrush="{DynamicResource WarnLine}" BorderThickness="1">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
               <TextBlock x:Name="FixText" Style="{DynamicResource Small}" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-              <Button x:Name="Fix" Grid.Column="1" Style="{DynamicResource BtnPrimary}" Height="36">
+              <Button x:Name="Fix" Grid.Column="1" Style="{DynamicResource BtnPrimary}" Height="32">
                 <StackPanel Orientation="Horizontal">
                   <Path Style="{DynamicResource Ico}" Data="{DynamicResource IcShield}" Width="15" Height="15" Margin="0,0,8,0"/>
                   <TextBlock Text="Sửa giúp tôi"/>
@@ -166,10 +172,13 @@
               </Button>
             </Grid>
           </Border>
-          <StackPanel x:Name="Checks" Margin="0,10,0,0"/>
+          <StackPanel x:Name="Checks" Margin="0,6,0,0"/>
           <StackPanel x:Name="VlanRow"/>
         </StackPanel>
       </Border>
+      <!-- everything is fine, and there is room for him -->
+      <Decorator x:Name="ReadySticker" Height="124" HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="Collapsed"/>
+      </StackPanel>
     </Grid>
   </ScrollViewer>
 

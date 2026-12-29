@@ -24,6 +24,7 @@ namespace DeCheLan
                 for (int i = 0; i < t.Length; i++) Cell(head, i, new TextBlock { Text = Lang.T(t[i]), Style = Ui.S("Muted") });
                 root.Children.Add(head);
             }
+            else { FrameworkElement st = Festive.Sticker("tim", 170); st.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(st); }
             StackPanel rows = new StackPanel();
             for (int i = 0; i < all.Count && i < 300; i++) rows.Children.Add(Row(all[i], me, now, open));
             root.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 370, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
