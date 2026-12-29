@@ -80,6 +80,55 @@ namespace DeCheLan
             if (warn != _linkSaid) { _linkSaid = warn; _dirty = true; _log.Write("links: " + (warn ?? "all pairs fine")); }
         }
 
+        int[] _pings; string _pingRun;
+
+        /// <summary>The list of F4 in the running game: how far every other player is from this PC, the same numbers as on the map of the network.</summary>
+        void PingStep()
+        {
+            if (!InOwnMatch()) { _pings = null; return; }
+            int[] ms = { -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+            foreach (Member m in _room.Members)
+            {
+                LinkReport.LinkLine l; string id = LinkRules.Short(m.Id);
+                if (m.Id == _myId || id == null || !m.Online || m.Status == null || m.Status.WorldPlayer < 1 || m.Status.WorldPlayer > 8 || !_room.Plan.Order.Contains(m.Id)) continue;
+                if (_linkReport.Lines.TryGetValue(id, out l)) ms[m.Status.WorldPlayer] = l.Ms;
+            }
+            if (_pings != null && _pingRun == _launchKey && string.Join(",", ms) == string.Join(",", _pings)) return;
+            _pings = ms; _pingRun = _launchKey;
+            _driver.SetPings(ms);                       // only put down for the driver: not worth a line in the log every time
+        }
+
+        public const int LagStandMs = 2500;            // the clock of the own game stands this long: it waits for somebody
+        DateTime _lagAt = DateTime.MinValue; string _lagSeen, _lagSaid;
+
+        /// <summary>Inside the running game, on the own screen only: whose connection holds the match up ("name: connection problem..."). Looked at once a second; the line
+        /// changes when two looks in a row agree, so a single late report of another PC names nobody wrongly. Nothing while the match is paused or decided.</summary>
+        void LagStep(DateTime now)
+        {
+            if ((now - _lagAt).TotalMilliseconds < 1000) return;
+            _lagAt = now; PingStep();
+            string say = null;
+            bool decided = _stats != null && _stats.Final && _room != null && _room.Plan != null && _stats.MatchId == _room.Plan.MatchId && _stats.Attempt == _room.Plan.Attempt;
+            if (_game.Phase == GamePhase.Playing && !_game.Hangs && !decided)
+            {
+                bool stands = StandMs(now) >= LagStandMs;
+                string me = CoreUtil.GameName(_set.Nickname) + " (you)";
+                if (_room == null) say = _cutGame && stands ? me : null;
+                else if (InOwnMatch() && (_room.Phase == RoomPhase.Playing || _room.Phase == RoomPhase.Interrupted))
+                {
+                    bool cut = _myIp != null && !_adapters.Exists(delegate(AdapterInfo a) { return a.Ip == _myIp; });      // the network of the room is gone on this PC
+                    List<string> names = new List<string>();
+                    foreach (Member m in LinkRules.Trouble(_room, _myId, _links == null ? null : _linkReport, stands, cut)) names.Add(m.Id == _myId ? me : CoreUtil.GameName(CoreUtil.Name(m)));
+                    if (names.Count > 0) say = string.Join(", ", names.ToArray());
+                }
+            }
+            if (say != _lagSeen) { _lagSeen = say; return; }
+            if (say == _lagSaid) return;
+            _lagSaid = say;
+            _log.Write("links: trouble in the match: " + (say ?? "over"));
+            Drv("SayLag " + (say ?? "(nobody)"), delegate { _driver.SayLag(say); });
+        }
+
         /// <summary>The path service comes with the group network, one "Yes" for both. Who has the group network from an older client is asked by Windows once,
         /// when the new client is open; after a No there is only the button on the setup page.</summary>
         void PathStep()

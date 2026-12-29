@@ -29,6 +29,15 @@ namespace DeCheLan
         public static bool LeaveIsDrop = false;         // a player who closed the game through the client (or sits at the score screen) interrupts the match for the others
         public static bool HealWhenBack = true;         // the lost client comes back with its game still in the match and no game removed anybody: the interruption is taken back
         public static int PrepOfflineMs = 10000;        // a member that is offline this long during a start ends the start
+        // ---- a match that cannot go on (0.3.14)
+        public static int LostLimitMs = 30000;          // a player of the running match cannot be reached for this long: the match is cancelled, every game closed, the room prepared with the newest save
+        public static int StandLostMs = 10000;          // the clock of every game stands this long while nobody paused: the games have lost each other (the game itself gives up after about 75 s)
+        public static int StandOverMs = 1000;           // the clocks are this far beyond the place where they stood: the games have each other again
+        public static int CancelRepeatMs = 5000;        // "cancel" again for a game of the cancelled match that is still open
+        public static int CutSaveMs = 4000;             // a PC that is cut off from everybody: so long between its own save and the end of its game
+
+        /// <summary>Clients from 0.3.14 on close their game when the room host cancels the match; older ones do not know that message.</summary>
+        public static bool Cancels(string app) { return StatsRules.Trusted(app); }
 
         // ---- player numbers
         public static GapPolicy Gaps = GapPolicy.Warn;  // numbers of a save that are not 1..n without a hole (1 and 3): allowed, allowed with a warning, or refused
@@ -161,7 +170,7 @@ namespace DeCheLan
             return false;
         }
 
-        static SavePlayer PlayerOf(MatchRecord rec, int number)
+        internal static SavePlayer PlayerOf(MatchRecord rec, int number)
         {
             if (rec == null) return null;
             for (int i = 0; i < rec.Players.Count; i++) if (rec.Players[i].Number == number) return rec.Players[i];

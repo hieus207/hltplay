@@ -16,7 +16,7 @@ namespace DeCheLan.GameCtl
         public const uint FnGetText = 0x501ab0, FnColor = 0x46a1f0, FillBack = 0x48d9ae, FillEnd = 0x48e200;
         public const uint SlotUpdate = 0x54fa4c, CallAfterGen = 0x504f1e, SlotGetText = 0x54f700, FillPatch = 0x48d9a8;
         // the list "name: score" in the match: sprintf(buffer, "%s: %d/%d", name, a, b) with ebx = entry (entry[0] = number in the session)
-        public const uint CallScoreText = 0x4854b9, FnSprintf = 0x5288a0, CommLatency = 0x144;     // latency in ms as measured by the game, one int per number
+        public const uint CallScoreText = 0x4854b9, FnSprintf = 0x5288a0;
         public static readonly byte[] ScoreTextBytes = { 0xE8, 0xE2, 0x33, 0x0A, 0x00 };
         public const uint FnShowLine = 0x481d70, GameScreen = 0xc24;       // (text) of the match screen at game+0xc24: one line below the chat lines
         public const uint FnShowPause = 0x481c50, FnHidePause = 0x481ca0;               // "GAME PAUSED" of the same screen
@@ -198,6 +198,7 @@ namespace DeCheLan.GameCtl
         public const int QuietStartMs = 25000;           // no main menu after that: maybe the game does not get on while it is minimised
         public const int LostKnownMs = 30000;            // after that the room would know of a lost player
         public const int StallMs = 3000;                 // clock stands still that long while the state says "running": say so in Step
+        public const int HangMs = 2000;                  // the world update of a running match was not called for so long: this game hangs, the others wait for it (while it waits for them the update is still called)
         public const int HoldRepeatMs = 3000;            // F3 for all after a drop: a second press only when the first one did nothing for so long
         public const int SaveNowStepWaitMs = 1500;       // first the save is left to the next world step (game thread, safe)
         public static bool SaveNowRemote = true;         // then: save from a thread of our own while the game thread is kept out of the world update (NOT tested yet)
@@ -244,15 +245,17 @@ namespace DeCheLan.GameCtl
 
         public static string Clock(int ms) { int s = ms / 1000; return (s / 60) + ":" + (s % 60).ToString("00"); }
 
-        /// <summary>Texts inside the game: its fonts have no Vietnamese diacritics, so plain ASCII.</summary>
-        /// <summary>The line in the game after a drop.</summary>
-        public static string DropText(string who)
+        /// <summary>The line in the game after a drop: the same English words as for a bad connection, in every language of the client (the wish of the owner).</summary>
+        public static string DropText(string who) { return LagText(who); }
+
+        /// <summary>The line in the game while somebody's connection holds the match up, in the words of the game itself: "name: connection problem...". No name = nobody is known.</summary>
+        public static string LagText(string who)
         {
             string w = Plain((who ?? "").Trim());
-            int many = w.Length > 90 ? w.Split(',').Length : 0;
-            return Plain(Lang.T(w.Length == 0 ? "Có người bị rớt mạng." : many > 0 ? many + " người bị rớt mạng." : w + " bị rớt mạng."));
+            return (w.Length == 0 ? "" : (w.Length > 90 ? w.Split(',').Length + " players" : w) + ": ") + "connection problem...";
         }
 
+        /// <summary>Texts inside the game: its fonts have no Vietnamese diacritics, so plain ASCII.</summary>
         public static string Plain(string s)
         {
             StringBuilder b = new StringBuilder();

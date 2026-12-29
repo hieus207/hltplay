@@ -20,6 +20,14 @@ namespace DeCheLan
         string _statusSent;
         DateTime _statusAt = DateTime.MinValue;
         int _stamps;
+        internal string TestApp;        // tests: this client says that it is that version
+        DateTime _standFrom;            // since when the clock of the own game has its value while the match runs (not paused)
+
+        /// <summary>How long the own match has been standing although nobody paused it: the game waits for somebody. 0 = it runs, is paused, or there is none.</summary>
+        int StandMs(DateTime now) { return _game.Phase == GamePhase.Playing ? (int)Math.Min(int.MaxValue, (now - _standFrom).TotalMilliseconds) : 0; }
+
+        /// <summary>The own game takes part in the match of the room.</summary>
+        bool InOwnMatch() { return CoreUtil.IsInMatch(_game.Phase) && _room != null && _room.Plan != null && _launchKey == MatchRules.PlanKey(_room.Plan); }
 
         void ResetMatchSide()
         {
@@ -72,8 +80,10 @@ namespace DeCheLan
                 try { _record = _store.ReadMatch(room.Plan.MatchId); } catch { _record = null; }
             }
             if (_isHost && _pendingResume != null && first) { SaveInfo s = _pendingResume; _pendingResume = null; PutSave(s); }
+            foreach (Member m in room.Members) if (m.Status != null) _apps[m.Id] = m.Status.App;
             TellEndAgain(first);
             MemberStep();
+            EndStep(_clock.UtcNow);
             HostStep();
             PushStatus(first);
         }
@@ -287,6 +297,10 @@ namespace DeCheLan
                     if (CoreUtil.IsInMatch(_game.Phase) && _launchKey == key) Drv("PlayOnAfterDrop", delegate { _driver.PlayOnAfterDrop(); });
                     _protectedFor = null;
                     break;
+                case "cancel":                          // nobody could be reached again: the match is over without a winner, the room goes on from the save
+                    if (_launchKey == key && (CoreUtil.IsInMatch(_game.Phase) || _game.Phase == GamePhase.Loading || _game.Phase == GamePhase.Finished))
+                    { Drv("Close (the match was cancelled)", delegate { _driver.Close(); }); _savesDue = true; }
+                    break;
                 case "join":
                     if (!mine || _launchKey != key) break;
                     if (_game.Phase == GamePhase.WaitingTurn) Drv("JoinNow", delegate { _driver.JoinNow(CreatorStraight()); });
@@ -399,6 +413,7 @@ namespace DeCheLan
             GameStatus old = _game;
             _game = g;
             if (g.WorldTimeMs != old.WorldTimeMs) _clockMoved = _clock.UtcNow;
+            if (g.WorldTimeMs != old.WorldTimeMs || g.Phase != GamePhase.Playing || old.Phase != GamePhase.Playing) _standFrom = _clock.UtcNow;
             bool phaseChanged = old.Phase != g.Phase;
             if (phaseChanged) _log.Write("game: " + old.Phase + " -> " + g.Phase + " t=" + g.WorldTimeMs + (g.Error == null ? "" : " error=" + g.Error));
             OnStats(old.Phase, g.Phase);
@@ -425,6 +440,7 @@ namespace DeCheLan
             }
             if (g.DropAtMs > 0 && old.DropAtMs == 0)
             {
+                _removedAt = _clock.UtcNow;
                 _log.Write("game: the game removed a player at " + g.DropAtMs + " ms");
                 ProtectNewest(g.DropAtMs);
             }
@@ -442,8 +458,9 @@ namespace DeCheLan
         {
             MemberStatus s = new MemberStatus();
             GameStatus g = _game;
-            s.PlayerId = PlayerId; s.App = Updater.Own.ToString(3);
+            s.PlayerId = PlayerId; s.App = TestApp ?? Updater.Own.ToString(3);
             if (_links != null) s.Links = _linkReport.Write();
+            s.Hangs = g.Hangs;
             s.Game = g.Phase; s.WorldTimeMs = g.WorldTimeMs; s.WorldPlayer = g.WorldPlayer; s.DropAtMs = g.DropAtMs; s.Straight = g.Straight; s.Number = g.Number; s.Step = g.Step; s.Error = g.Error;
             if (GameUsable)
             {

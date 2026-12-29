@@ -43,6 +43,7 @@ sealed class Sim
         c.Game = new FakeGameDriver(Games) { Store = c.Store, Pc = name };
         AppOptions o = new AppOptions { Clock = Clock, ManualPump = true };
         c.App = new AppController(c.Rooms, c.Net = new FakeNetAdapters("10.0.0." + _n), c.Game, c.Store, c.Setup, c.Settings, o, c.Vlan);
+        c.App.TestApp = "0.3.14";               // the test program itself has no version
         c.App.Notice += delegate(string t, CheckLevel l) { c.Notices.Add(l + ": " + t); Sentences.All.Add(t); };
         Clients.Add(c);
         Settle();
@@ -443,7 +444,7 @@ static partial class CoreTest
         MatchRecord rec = b.Store.ReadMatch(match);
         Check(rec != null && rec.DroppedAtMs > 60000, "record carries the drop clock (" + (rec == null ? 0 : rec.DroppedAtMs) + ")");
         Check(b.Store.Files.Exists(delegate(FakeSaveStore.Entry e) { return e.Name.EndsWith("_k.gmx"); }), "newest save was protected");
-        s.Run(60000);                                   // the two play on: stall, removal, more autosaves
+        s.Run(20000);                                   // the games of the two wait, then take the lost one out
         Check(a.S.Game.DropAtMs > 0, "game reported the removal");
         Check(AllGames(s, GamePhase.Paused) || (a.S.Game.Phase == GamePhase.Paused && b.S.Game.Phase == GamePhase.Paused), "the match was paused for those who are left");
         Check(a.Game.Calls.Exists(delegate(string hl) { return hl.StartsWith("hold True False ") && hl.Length > 16; }) && b.Game.Calls.Exists(delegate(string hl) { return hl.StartsWith("hold False False ") && hl.Length > 17; }), "one of them pauses, both read the name in the game");
@@ -756,7 +757,8 @@ static partial class CoreTest
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         DateTime t0 = DateTime.UtcNow;
-        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang };
+        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang,
+            LostAndBack, LostTooLong, GamesLoseEachOther, PauseAndLeaveCancelNothing, PlayOnStopsTheCountdown, HostLostTooLong, CutOffPc, CancelWithoutSave, LagLine, EndFromOwnGame };
         foreach (Action test in all)
         {
             try { test(); }

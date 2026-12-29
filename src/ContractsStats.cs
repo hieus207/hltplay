@@ -133,6 +133,34 @@ namespace DeCheLan
 
         static int FirstLoser(MatchStats s) { int n = 99; foreach (PlayerStats p in s.Players) if (p.Result == 2) n = Math.Min(n, p.Number); return n; }
 
+        // ---- who says that a match is over (since 0.3.14). The game of every PC holds the result of every player, so a PC that is in the match asks its own game.
+        public const int EndOwn = 0, EndTold = 1, EndOld = 2;       // the own game ; a client that only tells real ends ; a client before 0.3.14, where a look at the score screen could count as "lost"
+        public const int ClaimClockMs = 8000;           // an end told by another PC: so much match time the own game has to show it, else it was none
+        public const int ClaimNearMs = 15000;           // ... or to take a player out, so long before or after it was told
+
+        /// <summary>Clients from 0.3.14 on tell an end only when their own game shows one.</summary>
+        public static bool Trusted(string app) { Version v; return app != null && Version.TryParse(app, out v) && v >= new Version(0, 3, 14); }
+
+        /// <summary>The lowest number of a player who has lost or resigned as these numbers of a running match show it; 0 = nobody. "not" = players that do not count.</summary>
+        public static int Loser(MatchStats s, ICollection<int> not)
+        {
+            int n = 0;
+            foreach (PlayerStats p in s.Players) if (p.Result == 2 && (not == null || !not.Contains(p.Number)) && (n == 0 || p.Number < n)) n = p.Number;
+            return n;
+        }
+
+        /// <summary>Do two ends of one match name the same winners and losers?</summary>
+        public static bool SameResults(MatchStats a, MatchStats b)
+        {
+            if (a.Players.Count != b.Players.Count) return false;
+            foreach (PlayerStats p in a.Players)
+            {
+                PlayerStats q = b.Players.Find(delegate(PlayerStats x) { return x.Number == p.Number; });
+                if (q == null || q.Result != p.Result) return false;
+            }
+            return true;
+        }
+
         public static int Samples(List<PlayerStats> ps)
         {
             int n = 0;

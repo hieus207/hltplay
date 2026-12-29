@@ -19,7 +19,7 @@ static partial class CoreTest
         Say("Đang vào phòng Vui vẻ cuối tuần…", "Entering room Vui vẻ cuối tuần…");
         Say("1 trận trên máy này. Bấm vào trận để xem bảng thống kê.", "1 match on this PC. Click a match to see its statistics.");
         Say("5 trận trên máy này. Bấm vào trận để xem bảng thống kê.", "5 matches on this PC. Click a match to see its statistics.");
-        Say("Hùng bị rớt mạng.", "Hùng lost the connection."); Say("Có người bị rớt mạng.", "Somebody lost the connection.");
+        Say("Hùng mất kết nối.", "Hùng lost the connection.");
         Say("Máy của An chưa nhận được bản lưu. Bấm Bắt đầu để gửi lại.", "An's PC has not received the save yet. Click Start to send it again.");
         Say("«Phòng của Nam»  ·  lưu lúc 23:45 hôm qua", "«Nam's room»  ·  saved yesterday 23:45");
         Say("Vàng", "Gold"); Say("vàng", "yellow");

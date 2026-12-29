@@ -68,6 +68,8 @@ namespace DeCheLan
         public void PrepareJoin(bool straight) { Session s = _cur; if (s != null) { s.HostStraight = straight; s.ListReq = true; } }
         public void HoldAfterDrop(bool pause, bool alone, string who) { Session s = _cur; if (s != null) { s.Holding = true; s.Who = who; s.TellReq = 1; if (pause) s.HoldReq = true; if (alone) s.AloneReq = true; } }
         public void ForgetDrop() { Session s = _cur; if (s != null) { s.TellReq = 2; s.ForgetReq = true; } }
+        public void SetPings(int[] ms) { Session s = _cur; if (s != null) s.Pings = ms; }
+        public void SayLag(string names) { Session s = _cur; if (s != null) s.Lag = names; }
         public void PlayOnAfterDrop() { Session s = _cur; if (s != null) { s.Holding = false; s.HoldReq = false; s.AloneReq = false; s.TellReq = 2; s.ForgetReq = true; s.PauseReq = 2; s.FrontReq = true; } }
 
         public void Close()
@@ -137,6 +139,8 @@ namespace DeCheLan
             public volatile bool Stop, HostStraight, JoinReq, ListReq, ReadyReq, StartReq, SaveReq, FrontReq, HoldReq, ForgetReq, AloneReq, Holding;
             public volatile int PauseReq, StartTries, TellReq;     // TellReq: 1 = show who was lost, 2 = nothing to show any more
             public volatile string Who;
+            public volatile int[] Pings;                            // for the list of F4, see GameLayout.Pings
+            public volatile string Lag;                             // names for the line "...: connection problem...", null = nobody
 
             GameProc _p; GameLayout _y; uint _remote; GameRegistry _reg; Mutex _mutex; bool _mutexHeld;
 #if !RELEASE
@@ -215,9 +219,9 @@ namespace DeCheLan
 
             void Publish(bool force)
             {
-                GameStatus st = new GameStatus { Phase = _phase, WorldTimeMs = _clock, LobbyPlayers = _lobby, WorldPlayer = _me, DropAtMs = _dropAt, Straight = _straight, Number = _number, SlowUps = _slowUps, Step = _step, Error = _error };
+                GameStatus st = new GameStatus { Phase = _phase, WorldTimeMs = _clock, LobbyPlayers = _lobby, WorldPlayer = _me, DropAtMs = _dropAt, Straight = _straight, Number = _number, SlowUps = _slowUps, Hangs = _hangs, Step = _step, Error = _error };
                 st.Saves.AddRange(_saves);
-                string sig = _phase + "|" + _step + "|" + _error + "|" + (_clock / 1000) + "|" + _lobby + "|" + _number + "|" + _slowUps + "|" + _me + "|" + _dropAt + "|" + _saves.Count + "|" + (_saves.Count > 0 ? _saves[_saves.Count - 1].WorldTimeMs : 0);
+                string sig = _phase + "|" + _step + "|" + _error + "|" + (_clock / 1000) + "|" + _lobby + "|" + _number + "|" + _slowUps + "|" + _me + "|" + _dropAt + "|" + _hangs + "|" + _saves.Count + "|" + (_saves.Count > 0 ? _saves[_saves.Count - 1].WorldTimeMs : 0);
                 bool phaseChanged = _sig == null || !_sig.StartsWith(_phase + "|", StringComparison.Ordinal);
                 bool raise = force || phaseChanged || (sig != _sig && Now - _lastRaise >= 250);
                 if (raise) { _sig = sig; _lastRaise = Now; }
@@ -534,7 +538,7 @@ namespace DeCheLan
                 if (!_canSay) _log.Write("no line in the game about a lost player: other bytes at " + GameRules.FnShowLine.ToString("x"));
                 byte[] list = _p.TryRead(GameRules.CallScoreText, 5);        // only an extra: another game version goes without it
                 if (list != null && BitConverter.ToString(list) == BitConverter.ToString(GameRules.ScoreTextBytes))
-                { _p.Write(_y.Ping, GameCode.Ping(_y)); _p.WriteStr(_y.PingText, "  %d ms"); _p.Write(GameRules.CallScoreText, GameCode.PingCall(_y)); }
+                { WritePings(null); _p.Write(_y.Ping, GameCode.Ping(_y)); _p.WriteStr(_y.PingText, "  %d ms"); _p.Write(GameRules.CallScoreText, GameCode.PingCall(_y)); }
                 else _log.Write("no ping behind the names: other bytes at " + GameRules.CallScoreText.ToString("x"));
                 _p.WriteU32(GameRules.SlotUpdate, _y.Step);
                 _log.Write("code installed at " + _y.M.ToString("x") + (load ? ", load " + O.LoadFile + " clock " + clock : ", new match") + ", first autosave at " + next + " every " + interval + " into " + auto);
@@ -1053,6 +1057,28 @@ namespace DeCheLan
                 _log.Write("line in the game: " + text);
             }
 
+            string _lagSaid; long _lagNext; bool _hangs; int[] _pingsIn;
+
+            void WritePings(int[] ms)
+            {
+                byte[] b = new byte[36];
+                for (int i = 0; i < 9; i++) BitConverter.GetBytes(ms != null && i < ms.Length ? ms[i] : -1).CopyTo(b, 4 * i);
+                _p.Write(_y.Pings, b); _pingsIn = ms;
+            }
+
+            /// <summary>Whose connection holds the match up, below the chat lines, again and again while it lasts. A line about somebody who was lost (Tell) uses
+            /// the same place and goes first; nothing while the match is paused.</summary>
+            void TellLag(bool running)
+            {
+                string lag = Lag;
+                if (lag == null || !running || !_canSay || _telling || _saidPause || Holding) { if (lag == null) _lagSaid = null; return; }
+                if (lag == _lagSaid && Now < _lagNext) return;
+                string text = GameRules.LagText(lag);
+                if (lag != _lagSaid) _log.Write("line in the game: " + text);
+                _lagSaid = lag; _lagNext = Now + GameRules.SayAgainMs;
+                _p.WriteStr(_y.DropText, text); _p.WriteU32(_y.Say, 1);
+            }
+
             // ------------------------------------------------------------------------------------ statistics
             MatchStats _numbers; long _nextNumbers; bool _noNumbers;
 
@@ -1117,7 +1143,7 @@ namespace DeCheLan
                 Reveal("the match is there");
                 int[] kindsAtStart = _kinds = _p.PlayerKinds();
                 _log.Write("match runs: humans " + Humans(kindsAtStart) + ", world player " + _p.I16(_p.WorldPtr + GameRules.WorldMe) + ", session number " + _p.U32(_p.CommPtr + GameRules.CommMe));
-                long clockSince = Now; int lastClock = -1; uint lastCalls = 0; bool finished = false, stallLogged = false, forgive = false; string lastScr = null; long nextHold = 0;
+                long clockSince = Now, callsSince = Now, lastLook = Now; int lastClock = -1; uint lastCalls = 0; bool finished = false, stallLogged = false, forgive = false; string lastScr = null; long nextHold = 0;
                 bool held = false, wasOut = false, ran = false; int result = 0;
                 while (true)
                 {
@@ -1161,7 +1187,11 @@ namespace DeCheLan
                             _log.Write("clock stands still at " + _clock + " while the state says running; update calls " + calls + " (before " + lastCalls + "), screen [" + scr + "]");
                             stallLogged = true;
                         }
-                        lastCalls = _p.U32(_y.Calls);
+                        uint callsNow = _p.U32(_y.Calls);
+                        if (callsNow != lastCalls || Now - lastLook > 1000) callsSince = Now;       // after a long step of our own (a save) the count starts anew
+                        lastCalls = callsNow; lastLook = Now;
+                        bool hangs = state == GameRules.StateRunning && Now - callsSince > GameRules.HangMs;
+                        if (hangs != _hangs) { _hangs = hangs; _log.Write(hangs ? "the game takes no step: update calls stay at " + callsNow + ", clock " + _clock : "the game takes steps again"); }
                         if (ForgetReq)                                  // the others play on: only the next lost player counts
                         {
                             ForgetReq = false;
@@ -1198,12 +1228,14 @@ namespace DeCheLan
                         else if (_telling && _pausedSince < 0 && Now - clockSince > 1000 && Now >= _sayNext)
                         { _sayNext = Now + GameRules.SayAgainMs; _p.WriteU32(_y.Say, _saidPause ? 1u : 2u); _saidPause = true; }
                         else if (_saidPause && _pausedSince < 0 && Now - clockSince < 300) { _saidPause = false; _p.WriteU32(_y.Say, 3); }      // runs again
+                        TellLag(state == GameRules.StateRunning);
+                        if (Pings != null && Pings != _pingsIn) WritePings(Pings);
                         if (HoldReq && state == GameRules.StatePaused) { HoldReq = false; _log.Write("hold: the match is paused at " + _clock); }
                         // F3 pressed while the game waits for the lost player would be one press too many later: only when the clock runs
                         else if (HoldReq && state == GameRules.StateRunning && Now >= nextHold && Now - clockSince < 300)
                         { nextHold = Now + GameRules.HoldRepeatMs; _p.Key(GameNative.VK_F3); _log.Write("hold: F3 at " + _clock); }
                     }
-                    else { SaveReq = false; PauseReq = 0; }
+                    else { SaveReq = false; PauseReq = 0; _hangs = false; }
                     if (FrontReq) Front(); else FollowFront();
                     if (!GameNative.IsIconic(_p.Window)) Borderless();
                     Publish(false);

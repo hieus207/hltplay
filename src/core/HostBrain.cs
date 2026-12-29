@@ -13,6 +13,7 @@
 //                    "hold" key|lead|alone  after "savenow": game window aside; member "lead" pauses the match for all; alone=1: nobody else is left
 //                    "forget" key           the player whom the game removed had left through the menu
 //                    "playon" key           the match goes on without the lost player (or he is back)
+//                    "cancel" key           the match is cancelled, nobody could be reached again in time: close your game (clients before 0.3.14 do not know it)
 //                    "record" json          MatchRecord to store
 //                    "give" key|to|hash     send your copy of this save to that member
 //                    "notice" level|text    show this text
@@ -82,6 +83,15 @@ namespace DeCheLan
         bool _desyncTold;
         string _failText;                                           // from a "fail" message
         DateTime _now;
+        // a match that cannot go on is cancelled (MatchRules.LostLimitMs)
+        DateTime _lostSince = DateTime.MinValue;                    // since when somebody of the match cannot be reached; MinValue = nobody, or not known to this brain yet
+        string _lossText;                                           // who and why, the first sentence of the note
+        int _leftSaid = -1;                                         // seconds of the countdown that the note shows
+        bool _cancelled; DateTime _cancelSent = DateTime.MinValue;
+        readonly Dictionary<string, int> _clockOf = new Dictionary<string, int>();              // match clock of every game as last reported, and since when it has that value
+        readonly Dictionary<string, DateTime> _clockSince = new Dictionary<string, DateTime>();
+        int _standAt;                                               // interrupted because every clock stood: the clock where they stood; 0 = for another reason
+        bool _standForgiven;                                        // the host lets them play on: the game still waits for the lost one, that standstill counts for nothing
 
         public HostBrain(string myId) { _me = myId; }
 
@@ -163,9 +173,17 @@ namespace DeCheLan
                 o.Notices.Add(new HostNotice { Text = "Chưa máy nào trong phòng có bản lưu dùng được của trận này. Chờ người giữ bản lưu vào lại phòng, hoặc bắt đầu trận mới.", Level = CheckLevel.Warn });
                 return o;
             }
+            Prepare(o, x, ch, "Chủ phòng đã chọn chơi tiếp từ bản lưu phút " + CoreUtil.Clock(ch.Save.WorldTimeMs) + ". Đủ người thì chủ phòng bấm Bắt đầu.", null);
+            return o;
+        }
+
+        /// <summary>The room is set to go on from this save: load mode, the save, everybody at the place he had. chat = also a line for everybody.</summary>
+        void Prepare(HostOut o, HostIn x, MatchRules.ResumeChoice ch, string note, string chat)
+        {
             SaveInfo save = CoreUtil.Copy(ch.Save);
             save.File = null;
             if (x.Record != null && x.Record.MatchId == save.MatchId) save.Match = CoreUtil.Copy(x.Record);
+            DateTime now = x.Now;
             o.Edits.Add(delegate(RoomState r)
             {
                 if (r.Phase != RoomPhase.Interrupted && r.Phase != RoomPhase.Waiting) return;
@@ -173,10 +191,10 @@ namespace DeCheLan
                 r.Save = CoreUtil.Copy(save);
                 if (save.Match != null && !string.IsNullOrEmpty(save.Match.DataGroup)) r.DataGroup = save.Match.DataGroup;
                 MatchRules.AssignAnew(r);
-                r.PhaseNote = "Chủ phòng đã chọn chơi tiếp từ bản lưu phút " + CoreUtil.Clock(save.WorldTimeMs) + ". Đủ người thì chủ phòng bấm Bắt đầu.";
+                r.PhaseNote = note;
+                if (chat != null) AddChat(r, now, chat);
             });
             o.Log.Add("resume from " + save.Hash + " t=" + save.WorldTimeMs + " attempt=" + save.Attempt + " holder=" + ch.HolderId + (ch.Local ? " (local)" : ""));
-            return o;
         }
 
         // ------------------------------------------------------------------ the regular look at the room
@@ -224,6 +242,13 @@ namespace DeCheLan
             _have.Clear(); _fresh.Clear(); _needs.Clear(); _fileSent.Clear();
             _lost.Clear(); _lostOffline.Clear(); _leftTold.Clear(); _sync.Clear();
             _failText = null; _holdSent = null; _removedSince = DateTime.MinValue;
+            NoLoss(); _clockOf.Clear(); _clockSince.Clear(); _standForgiven = false;
+        }
+
+        /// <summary>Nobody is missing (any more): no countdown.</summary>
+        void NoLoss()
+        {
+            _lostSince = DateTime.MinValue; _lossText = null; _leftSaid = -1; _cancelled = false; _cancelSent = DateTime.MinValue; _standAt = 0;
         }
 
         double OfflineMs(string id, DateTime now)
@@ -609,6 +634,7 @@ namespace DeCheLan
             _stage = Stage.Match; _stageSince = x.Now;
             _lost.Clear(); _lostOffline.Clear(); _leftTold.Clear(); _sync.Clear(); _desyncTold = false;
             _holdSent = null; _removedSince = DateTime.MinValue;
+            NoLoss(); _clockOf.Clear(); _clockSince.Clear(); _standForgiven = false;
         }
 
         // ------------------------------------------------------------------ Playing
@@ -618,6 +644,7 @@ namespace DeCheLan
             _stage = Stage.Match;
             if (x.Room.Phase != RoomPhase.Interrupted) return;
             // a new host of an interrupted match: whoever is not there now is the lost one; nothing is announced again
+            _lostSince = x.Now;                             // the old host knew since when; for this one the 30 seconds begin now
             MatchPlan plan = x.Room.Plan;
             for (int i = 0; i < plan.Order.Count; i++)
             {
@@ -712,6 +739,7 @@ namespace DeCheLan
             o.Msgs.Add(new HostMsg { To = null, Kind = "playon", Body = key + "|" });
             o.Log.Add("match " + key + ": plays on without " + string.Join(",", _lost.ToArray()));
             _holdSent = null;
+            NoLoss(); _standForgiven = true;                // the game waits for the lost one for about 75 s more: no new interruption for that
             return o;
         }
 
@@ -757,20 +785,33 @@ namespace DeCheLan
             DateTime now = x.Now;
             if (x.Over) { Finish(o, key, now, x.Losers); return; }     // whoever still looks at the map may do so, a loss of the connection does not matter any more
 
+            int stand = Stand(room, now);
             List<string> newly = new List<string>();
             int reason = FindLost(o, x, newly);
             if (reason != 0 && plan.Order.Count == 1) { Finish(o, key, now); return; }         // the lobby of the game wants two people: nothing to continue
+            // 4: the clients are all there, but the games do not get on: they have lost each other, or one of them hangs
+            if (reason == 0 && plan.Order.Count > 1 && !_standForgiven && stand >= MatchRules.StandLostMs) reason = 4;
             if (reason != 0)
             {
                 for (int i = 0; i < newly.Count; i++) _lost.Add(newly[i]);
                 int clock = MatchRules.DropClock(room, _lost);
                 string who = CoreUtil.Names(NamesOf(room, _lost));
                 string at = CoreUtil.Clock(clock);
-                string note;
-                if (reason == 1) note = "Game của " + who + " bị tắt đột ngột ở phút " + at + ".";
-                else if (reason == 2) note = who + " mất kết nối với phòng ở phút " + at + ".";
-                else note = "Game báo có người đã rời trận ở phút " + at + ".";
-                note += " Trận đã được lưu và đang tạm dừng, đừng ai resign. Vào đủ phòng rồi thì chủ phòng bấm “Chơi tiếp từ bản lưu”, hoặc bấm “Bỏ qua, đánh tiếp”.";
+                NoLoss();
+                _lostSince = reason == 4 ? now.AddMilliseconds(-stand) : now;
+                if (reason == 2) foreach (string id in newly) { DateTime off; if (_offSince.TryGetValue(id, out off) && off < _lostSince) _lostSince = off; }
+                if (reason == 4) _standAt = clock;
+                if (reason == 1) _lossText = "Game của " + who + " bị tắt đột ngột ở phút " + at + ".";
+                else if (reason == 2) _lossText = who + " mất kết nối với phòng ở phút " + at + ".";
+                else if (reason == 3) _lossText = "Game báo có người đã rời trận ở phút " + at + ".";
+                else
+                {
+                    List<string> weak = LinkRules.Trouble(room, null, null, true, false).ConvertAll(delegate(Member m) { return CoreUtil.Name(m); });
+                    if (weak.Count > 0) _lossText = "Trận đứng hình ở phút " + at + " vì kết nối của " + CoreUtil.Names(weak) + " có vấn đề.";
+                    else _lossText = "Trận đứng hình ở phút " + at + " vì game trên các máy không nối được với nhau.";
+                }
+                _leftSaid = Left(now);
+                string note = WaitNote(room, _leftSaid);
                 o.Edits.Add(delegate(RoomState r)
                 {
                     if (r.Phase != RoomPhase.Playing || MatchRules.PlanKey(r.Plan) != key) return;
@@ -781,7 +822,7 @@ namespace DeCheLan
                 o.Record = RecordWithDrop(x, clock);
                 o.Msgs.Add(new HostMsg { To = null, Kind = "savenow", Body = key + "|" + clock.ToString(CultureInfo.InvariantCulture) });
                 _holdSent = null;
-                Hold(o, room, key, reason != 2);
+                if (reason != 4) Hold(o, room, key, reason != 2);       // nobody is known to be missing: nothing to pause, the match goes on by itself when the games find each other
                 o.Msgs.Add(new HostMsg { To = null, Kind = "notice", Body = CheckLevel.Bad + "|" + note });
                 o.Log.Add("match " + key + " interrupted at " + clock + " ms, reason " + reason + ", lost: " + string.Join(",", _lost.ToArray()));
                 return;
@@ -802,6 +843,129 @@ namespace DeCheLan
             if (playing == 0 && (now - _stageSince).TotalMilliseconds >= 2000) { Finish(o, key, now); return; }
 
             CompareSync(o, x, key);
+        }
+
+        /// <summary>How long the clock of every game in the match has been standing although nobody paused, in ms; 0 = it runs, it is paused, or no game is in the match.
+        /// A paused match shows Paused on every PC, so one such game is enough. Called at every look: it also remembers the clocks.</summary>
+        int Stand(RoomState room, DateTime now)
+        {
+            int least = int.MaxValue; bool paused = false;
+            foreach (string id in room.Plan.Order)
+            {
+                Member m = CoreUtil.FindMember(room, id);
+                if (m == null || !m.Online || m.Status.Game != GamePhase.Playing)
+                {
+                    _clockOf.Remove(id); _clockSince.Remove(id);
+                    if (m != null && m.Online && m.Status.Game == GamePhase.Paused) paused = true;
+                    continue;
+                }
+                int seen;
+                if (!_clockOf.TryGetValue(id, out seen)) { _clockOf[id] = m.Status.WorldTimeMs; _clockSince[id] = now; }
+                else if (seen != m.Status.WorldTimeMs) { _clockOf[id] = m.Status.WorldTimeMs; _clockSince[id] = now; _standForgiven = false; }
+                least = Math.Min(least, (int)(now - _clockSince[id]).TotalMilliseconds);
+            }
+            return paused || least == int.MaxValue ? 0 : least;
+        }
+
+        /// <summary>Every game that is in the match has got on beyond this clock.</summary>
+        static bool Beyond(RoomState room, int clock)
+        {
+            int n = 0;
+            foreach (string id in room.Plan.Order)
+            {
+                Member m = CoreUtil.FindMember(room, id);
+                if (m == null || !m.Online || !CoreUtil.IsInMatch(m.Status.Game)) continue;
+                if (m.Status.WorldTimeMs < clock + MatchRules.StandOverMs) return false;
+                n++;
+            }
+            return n > 0;
+        }
+
+        /// <summary>Seconds until the match is cancelled, in steps of five: the note is not written anew every second.</summary>
+        int Left(DateTime now)
+        {
+            double ms = MatchRules.LostLimitMs - (now - _lostSince).TotalMilliseconds;
+            return ms <= 0 ? 0 : ((int)ms + 4999) / 5000 * 5;
+        }
+
+        /// <summary>The note of an interrupted match: who, what the host can do (the sentence of 0.3.13, older clients know it), and how long until it is cancelled.</summary>
+        string WaitNote(RoomState room, int seconds)
+        {
+            string note = LossText(room);
+            note += " Trận đã được lưu và đang tạm dừng, đừng ai resign. Vào đủ phòng rồi thì chủ phòng bấm “Chơi tiếp từ bản lưu”, hoặc bấm “Bỏ qua, đánh tiếp”.";
+            note += " Nếu " + seconds + " giây nữa chưa nối lại được thì trận tự hủy: game trên các máy đóng lại, cả phòng về đây để chơi tiếp từ bản lưu.";
+            return note;
+        }
+
+        string LossText(RoomState room)
+        {
+            if (_lossText != null) return _lossText;        // a host that took over does not know how it began
+            if (_lost.Count > 0) return CoreUtil.Names(NamesOf(room, _lost)) + " mất kết nối.";
+            return "Trận bị gián đoạn.";
+        }
+
+        static bool Chosen(RoomState room) { return room.Mode != room.Plan.Mode || !Same(room.Save, room.Plan.Save); }
+
+        /// <summary>Nobody could be reached again in time: the match is over without a winner. Every game is closed and the room is set to go on from the newest
+        /// save that has everybody in it; without such a save the room simply waits again. chosen = the host has set the room to a save already.</summary>
+        void Cancel(HostOut o, HostIn x, string key, bool chosen)
+        {
+            RoomState room = x.Room; DateTime now = x.Now;
+            _cancelled = true; _cancelSent = now;
+            string text = LossText(room);
+            text += " Quá " + (MatchRules.LostLimitMs / 1000) + " giây chưa nối lại được nên trận đã hủy, không tính thắng thua.";
+            MatchRules.ResumeChoice ch = chosen ? null : MatchRules.ChooseResume(room, _me, x.LocalSaves, x.Record);
+            if (chosen || ch.Save != null)
+            {
+                int clock = chosen ? (room.Save == null ? 0 : room.Save.WorldTimeMs) : ch.Save.WorldTimeMs;
+                text += " Phòng đã chọn sẵn bản lưu phút " + CoreUtil.Clock(clock) + ": đủ người thì chủ phòng bấm Bắt đầu để chơi tiếp.";
+                string say = text;
+                if (chosen) o.Edits.Add(delegate(RoomState r) { if (r.Phase != RoomPhase.Interrupted || MatchRules.PlanKey(r.Plan) != key) return; r.PhaseNote = say; AddChat(r, now, say); });
+                else Prepare(o, x, ch, text, text);
+                o.Log.Add("match " + key + " cancelled: nobody came back in " + MatchRules.LostLimitMs + " ms, goes on from the save at " + clock);
+            }
+            else
+            {
+                text += " Chưa có bản lưu nào dùng được nên không chơi tiếp trận này được. Chủ phòng có thể bắt đầu trận mới.";
+                string say = text;
+                o.Edits.Add(delegate(RoomState r)
+                {
+                    if (r.Phase != RoomPhase.Interrupted || MatchRules.PlanKey(r.Plan) != key) return;
+                    r.Phase = RoomPhase.Waiting; r.PhaseNote = say; AddChat(r, now, say);
+                });
+                o.Log.Add("match " + key + " cancelled: nobody came back in " + MatchRules.LostLimitMs + " ms, and there is no save to go on from");
+                _stage = Stage.None; _key = null;
+            }
+            o.Msgs.Add(new HostMsg { To = null, Kind = "cancel", Body = key + "|" });
+            o.Msgs.Add(new HostMsg { To = null, Kind = "notice", Body = CheckLevel.Bad + "|" + text });
+        }
+
+        /// <summary>The countdown of an interrupted match, and its end. True = the match is over for this brain.</summary>
+        bool CancelTick(HostOut o, HostIn x, string key)
+        {
+            RoomState room = x.Room; DateTime now = x.Now;
+            if (_lostSince == DateTime.MinValue) _lostSince = now;
+            bool chosen = Chosen(room) && !_cancelled;
+            if ((now - _lostSince).TotalMilliseconds < MatchRules.LostLimitMs)
+            {
+                int left = Left(now);
+                if (chosen || _cancelled || left == _leftSaid) return false;       // the host has set the room to a save himself: his text stays
+                _leftSaid = left;
+                string note = WaitNote(room, left);
+                o.Edits.Add(delegate(RoomState r) { if (r.Phase == RoomPhase.Interrupted && MatchRules.PlanKey(r.Plan) == key && !Chosen(r)) r.PhaseNote = note; });
+                return false;
+            }
+            List<Member> open = room.Members.FindAll(delegate(Member m) { return m.Online && room.Plan.Order.Contains(m.Id) && CoreUtil.IsInMatch(m.Status.Game); });
+            if (!_cancelled)
+            {
+                if (chosen && open.Count == 0) { _cancelled = true; return false; }     // the room is set and no game is open: nothing left to do
+                Cancel(o, x, key, chosen);
+                return _stage == Stage.None;
+            }
+            if ((now - _cancelSent).TotalMilliseconds < MatchRules.CancelRepeatMs) return false;
+            foreach (Member m in open)                      // came back with his game still open, or the message was lost while the host changed
+                if (MatchRules.Cancels(m.Status.App)) { _cancelSent = now; o.Msgs.Add(new HostMsg { To = m.Id, Kind = "cancel", Body = key + "|" }); }
+            return false;
         }
 
         void Finish(HostOut o, string key, DateTime now, List<string> losers = null)
@@ -885,6 +1049,7 @@ namespace DeCheLan
             DateTime now = x.Now;
             WaitingTick(o, x);
 
+            int stand = Stand(room, now);
             List<string> newly = new List<string>();
             int reason = FindLost(o, x, newly);
             if (newly.Count > 0)
@@ -899,7 +1064,7 @@ namespace DeCheLan
             for (int i = 0; i < room.Members.Count; i++)
                 if (plan.Order.Contains(room.Members[i].Id) && ((_lost.Contains(room.Members[i].Id) && room.Members[i].Status.Game == GamePhase.Crashed)
                     || (room.Members[i].Online && room.Members[i].Status.DropAtMs > 0))) really = true;
-            Hold(o, room, key, really);
+            if (_standAt == 0 || _lost.Count > 0 || really) Hold(o, room, key, really);
 
             // the game itself says when the player was taken out: that is the exact border
             if (x.Record != null && x.Record.MatchId == plan.MatchId && x.Record.Attempt == plan.Attempt)
@@ -918,9 +1083,25 @@ namespace DeCheLan
                     if (early) o.Record.DropSaveMs = 0;
                     o.Log.Add("match " + key + ": the game removed a player at " + removed + " ms");
                 }
-                else if (removed == 0 && MatchRules.HealWhenBack && _lost.Count > 0 && _lost.Count == _lostOffline.Count && room.Mode == plan.Mode && Same(room.Save, plan.Save))
+                else if (removed == 0 && !_cancelled && _standAt > 0 && _lost.Count == 0 && !Chosen(room) && Beyond(room, _standAt))
                 {
-                    // only clients were away, their games never left the match, and nobody asked for a restart from a save
+                    // the clocks run again and no game has taken anybody out: the games have found each other
+                    string line = "Game trên các máy đã nối lại được với nhau, trận đánh tiếp.";
+                    o.Edits.Add(delegate(RoomState r)
+                    {
+                        if (r.Phase != RoomPhase.Interrupted || MatchRules.PlanKey(r.Plan) != key) return;
+                        BackToPlaying(r); AddChat(r, now, line);
+                    });
+                    o.Record = CoreUtil.Copy(x.Record);
+                    o.Record.DroppedAtMs = 0;
+                    o.Log.Add("match " + key + ": the clocks run again, interruption taken back");
+                    o.Msgs.Add(new HostMsg { To = null, Kind = "playon", Body = key + "|" });
+                    NoLoss(); _holdSent = null;
+                    return;
+                }
+                else if (removed == 0 && !_cancelled && MatchRules.HealWhenBack && _lost.Count > 0 && _lost.Count == _lostOffline.Count && !Chosen(room) && stand < MatchRules.StandLostMs)
+                {
+                    // only clients were away, their games never left the match (and get on, or are paused), and nobody asked for a restart from a save
                     bool allBack = true;
                     for (int i = 0; i < _lost.Count; i++)
                     {
@@ -940,10 +1121,13 @@ namespace DeCheLan
                         o.Log.Add("match " + key + ": everybody is back, interruption taken back");
                         o.Msgs.Add(new HostMsg { To = null, Kind = "playon", Body = key + "|" });
                         _lost.Clear(); _lostOffline.Clear(); _holdSent = null;
+                        NoLoss();
                         return;
                     }
                 }
             }
+
+            if (CancelTick(o, x, key)) return;
 
             // the others played to the end
             bool finished = false;

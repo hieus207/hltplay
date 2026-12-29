@@ -205,6 +205,7 @@ namespace DeCheLan
         public string Error;                            // null = fine
         public int Number;                              // lobby of a new match: own player number (= colour) while the wished one could not be chosen, 0 = all right
         public int SlowUps;                             // how often the window took longer than GameRules.SlowFrontMs to come up
+        public bool Hangs;                              // in a match that is not paused the game itself takes no step: this PC makes all the others wait
         public List<SaveStamp> Saves = new List<SaveStamp>();   // saves written in this run, oldest first
     }
 
@@ -254,6 +255,9 @@ namespace DeCheLan
                                                         // alone = nobody else is left: without computer players the game is closed, it would only show the whole map
         void ForgetDrop();                              // the removed player had left through the menu: GameStatus.DropAtMs back to 0, the next loss counts again
         void PlayOnAfterDrop();                         // the others play on without the lost player: forget the drop, run on
+        void SetPings(int[] ms);                        // the list of F4: ms from this PC to player 0..8 of the match, -1 = nothing behind the name
+        void SayLag(string names);                      // whose connection holds the match up right now, as one line below the chat lines of the own screen, shown again until it changes
+                                                        // (names without diacritics, null = nobody). A line about a lost player (HoldAfterDrop) goes first
     }
 
     // ======================================================================== room (replicated to every member)
@@ -279,6 +283,7 @@ namespace DeCheLan
         public int Number;                              // GameStatus.Number
         public string App;                              // version of this client ; null = before 0.3.3, does not choose colours
         public string Links;                            // how this PC reaches the others (LinkReport)
+        public bool Hangs;                              // GameStatus.Hangs ; clients before 0.3.14 never say it
     }
 
     public sealed class Member

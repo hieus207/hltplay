@@ -366,8 +366,9 @@ namespace DeCheLan
             }
             TidyStep(now);
             if (_savesDue && (now - _savesAt).TotalMilliseconds >= 3000) RefreshSaves();
+            EndStep(now);
             if (_room != null) { MemberStep(); HostStep(); PushStatus(false); }
-            LinkStep(now); PeopleStep(now);
+            LinkStep(now); LagStep(now); CutStep(now); PeopleStep(now);
             if (_state.RoomsBusy && now >= _roomsBusyUntil) _dirty = true;
             UpdateStep(now);
         }
@@ -914,7 +915,31 @@ namespace DeCheLan
                 Tell(reason, CheckLevel.Bad);
                 if (CoreUtil.IsBeforeMatch(_game.Phase) || _game.Phase == GamePhase.Failed) Drv("Close (room is gone)", delegate { _driver.Close(); });
             }
+            bool cut = reason != null && CoreUtil.IsInMatch(_game.Phase);
             OutOfRoom();
+            _cutGame = cut; _cutSaved = DateTime.MinValue;
+        }
+
+        bool _cutGame; DateTime _cutSaved = DateTime.MinValue;
+
+        /// <summary>This PC lost the room in the middle of a match and nobody can tell it anything: when its game stands for as long as the others wait before they cancel
+        /// the match, it saves and closes the game by itself. The match can be continued from the room, or from the home page.</summary>
+        void CutStep(DateTime now)
+        {
+            if (!_cutGame) return;
+            if (_room != null || !CoreUtil.IsInMatch(_game.Phase)) { _cutGame = false; return; }
+            if (StandMs(now) < MatchRules.LostLimitMs) { _cutSaved = DateTime.MinValue; return; }      // it runs (the others are there) or somebody paused
+            if (_cutSaved == DateTime.MinValue)
+            {
+                _cutSaved = now; _savesDue = true;
+                Drv("SaveNow (cut off from everybody)", delegate { _driver.SaveNow(); });
+                return;
+            }
+            if ((now - _cutSaved).TotalMilliseconds < MatchRules.CutSaveMs) return;
+            _cutGame = false; _savesDue = true;
+            _log.Write("match: cut off from everybody for " + StandMs(now) + " ms, the game is closed");
+            Drv("Close (cut off from everybody)", delegate { _driver.Close(); });
+            Tell("Máy bạn mất kết nối với cả phòng quá " + (MatchRules.LostLimitMs / 1000) + " giây nên game đã đóng, trận không tính thắng thua. Trận đã được lưu: có mạng lại thì vào lại phòng để chơi tiếp cùng mọi người.", CheckLevel.Bad);
         }
 
         // ================================================================== room page: simple calls

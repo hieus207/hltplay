@@ -40,6 +40,7 @@ namespace DeCheLan.GameCtl
         public uint Say { get { return D + 0x128; } }       // 1 = print DropText as one line below the chat lines, 2 = that and "GAME PAUSED", 3 = take "GAME PAUSED" away
         public uint AutoName { get { return D + 0x140; } }  // 64 bytes
         public uint NowName { get { return D + 0x180; } }   // 64 bytes
+        public uint Pings { get { return D + 0x1c0; } }     // 9 ints: ms from this PC to player 0..8, -1 = show nothing
         // code
         public uint Step { get { return M; } }
         public uint Load { get { return M + 0x400; } }
@@ -194,17 +195,17 @@ namespace DeCheLan.GameCtl
             byte[] r = new byte[5]; r[0] = 0xE8; BitConverter.GetBytes(y.Load - (GameRules.CallAfterGen + 5)).CopyTo(r, 1); return r;
         }
 
-        /// <summary>In place of the sprintf of the list "name: score": the same text, then " 45 ms" for every human but the host.
-        /// The game measures the way of each player to the host and the host tells everybody (same table on all PCs), so the host himself is always 0.</summary>
+        /// <summary>In place of the sprintf of the list "name: score": the same text, then " 45 ms" = the way from this PC to that player, as the client measures it (GameLayout.Pings).
+        /// Not the numbers of the game: those are the ways of everybody to its host (same table on all PCs), so nobody could see his way to the host, and saw one behind his own name.</summary>
         public static byte[] Ping(GameLayout y)
         {
             GameAsm a = new GameAsm(y.Ping);
             for (int i = 0; i < 5; i++) a.X("FF742414");                             // the five arguments once more
             a.Rel("E8", GameRules.FnSprintf).X("83C414");                           // eax = length
-            a.X("8B0B").X("83F902").J("0F82", "end").X("83F908").J("0F87", "end");   // ecx = number in the session, 1 = host
+            a.X("8B0B").X("83F901").J("0F82", "end").X("83F908").J("0F87", "end");   // ecx = number of the player
             a.X("8B15", GameRules.Comm).X("85D2").J("0F84", "end");
             a.X("83BC8A", GameRules.CommKinds).B(2).J("0F85", "end");               // people only
-            a.X("FFB48A", GameRules.CommLatency).X("68", y.PingText);
+            a.X("8B148D", y.Pings).X("85D2").J("0F88", "end").X("52").X("68", y.PingText);
             a.X("8B4C240C").X("03C8").X("51").Rel("E8", GameRules.FnSprintf).X("83C40C");
             a.L("end").X("C3");
             byte[] code = a.Done();

@@ -46,6 +46,15 @@ namespace DeCheLan
             Broadcast();
         }
 
+        /// <summary>The connection of that member is there again: same seat, the status he had.</summary>
+        public void Return(FakeRoomService c)
+        {
+            if (State == null || CoreUtil.FindMember(State, c.MyId) == null) return;
+            if (!Clients.Contains(c)) Clients.Add(c);
+            c.In = true; CoreUtil.FindMember(State, c.MyId).Online = true;
+            Broadcast();
+        }
+
         public void NewHost()
         {
             Member best = null;
@@ -86,6 +95,8 @@ namespace DeCheLan
         public event Action<FileMessage> FileReceived;
 
         public void RaiseRoom() { Action h = RoomChanged; if (h != null) h(); }
+        /// <summary>Tests: this PC is cut off from everybody and finds no room again: the others see it offline, the own client is told that the room is gone.</summary>
+        public void LoseRoom(string why) { _hub.Drop(MyId); RaiseClosed(why); }
         void RaiseClosed(string why) { Action<string> h = Closed; if (h != null) h(why); }
         public void Deliver(RoomMessage m) { Action<RoomMessage> h = Message; if (h != null) h(m); }
         public void DeliverFile(FileMessage f) { Action<FileMessage> h = FileReceived; if (h != null) h(f); }
@@ -525,7 +536,43 @@ namespace DeCheLan
     {
         public void Slow() { lock (_games) { _st.SlowUps++; Raise(); } }
         public void FailNow(string text) { lock (_games) { _st.Error = text; Set(GamePhase.Failed, "x"); } }
-        public MatchStats Stats { get; set; }
+        MatchStats _stats;
+        /// <summary>What the driver hands out. An end (Final) is in the world of every game of the match: the numbers of the others show from then on who is out,
+        /// as the result of every player is read from the own game.</summary>
+        public MatchStats Stats
+        {
+            get { return _stats; }
+            set
+            {
+                _stats = value;
+                if (value == null || !value.Final) return;
+                lock (_games)
+                    if (_session != null)
+                        foreach (FakeGameDriver d in _session.In)
+                            if (d != this && CoreUtil.IsInMatch(d._st.Phase) && (d._stats == null || !d._stats.Final)) { d._stats = Running(value); d.Raise(); }
+            }
+        }
+
+        static MatchStats Running(MatchStats end)
+        {
+            MatchStats m = new MatchStats { MatchId = end.MatchId, Attempt = end.Attempt, TimeMs = end.TimeMs, TakenUtc = end.TakenUtc };
+            foreach (PlayerStats p in end.Players) m.Players.Add(p.Copy());
+            return m;
+        }
+
+        /// <summary>Tests: the driver of a client up to 0.3.12 calls the match over although no game shows a loser (its player looked at the score screen).</summary>
+        public void Claim(MatchStats end) { _stats = end; Raise(); }
+
+        /// <summary>Tests: the game of this PC takes no step, or does again.</summary>
+        public void Hang(bool on) { lock (_games) { _st.Hangs = on; Raise(); } }
+
+        /// <summary>Tests: the network of this PC is gone. Its game stays in the match with a clock that stands, the games of the others wait for it.</summary>
+        public void CutOff() { lock (_games) Leave(); }
+
+        public string Lag;                              // the line "...: connection problem..." that is shown now; null = none
+        public int[] Pings;
+        public void SetPings(int[] ms) { lock (_games) Pings = ms; }
+        public void SayLag(string names) { lock (_games) { Lag = names; Calls.Add("lag " + (names ?? "-")); } }
         readonly FakeGames _games;
         public FakeSaveStore Store;                     // where "the game" writes its saves
         public string Pc = "pc";
@@ -683,7 +730,7 @@ namespace DeCheLan
             lock (_games)
             {
                 Calls.Add("savenow");
-                if (CoreUtil.IsInMatch(_st.Phase) && _session != null) Write(Options.SavePrefix + "x.gmx", _session.ClockMs, true);
+                if (CoreUtil.IsInMatch(_st.Phase)) Write(Options.SavePrefix + "x.gmx", _session != null ? _session.ClockMs : _st.WorldTimeMs, true);
             }
         }
 
@@ -707,7 +754,16 @@ namespace DeCheLan
         }
 
         /// <summary>Tests: the player leaves the match through the menu of the game.</summary>
-        public void LeaveByMenu() { lock (_games) { Leave(); Set(GamePhase.Closed, "Bạn đã thoát game"); } }
+        public void LeaveByMenu()
+        {
+            lock (_games)
+            {
+                FakeGames.Session s = _session;
+                Leave();
+                if (s != null && s.DropPending) { s.DropPending = false; s.StallMs = 0; s.DropAtMs = s.ClockMs; }       // measured: the others see him go at once, their clocks run on
+                Set(GamePhase.Closed, "Bạn đã thoát game");
+            }
+        }
 
         /// <summary>Tests: Cancel in the lobby of the game, measured: he is "loading" for 5 s, the R2R of another one crashes at once.</summary>
         public void CancelLobby(FakeGameDriver r2r) { lock (_games) { r2r.Crash(); Leave(); Set(GamePhase.Loading, "Đang tạo trận mới…"); } }

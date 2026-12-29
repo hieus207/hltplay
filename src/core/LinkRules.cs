@@ -100,6 +100,7 @@ namespace DeCheLan
     public static class LinkRules
     {
         public const int WarnMs = 180, BadMs = 250, RelayWarnMs = 100, WarnLoss = 5, BadLoss = 10;
+        public const int LagMs = 400, LagLoss = 20;     // one way in a running match: slower or worse than this holds everybody up
         public const int GainMs = 30;                   // a detour has to be at least this much and a third faster
         public const int BadForMs = 8000;               // so long before a detour is chosen
         public const int AnswerMs = 60000;             // the one in the middle has so long to answer
@@ -158,6 +159,63 @@ namespace DeCheLan
             foreach (LinkPair p in l) { string x = Short(p.A.Id), y = Short(p.B.Id); if ((x == a && y == b) || (x == b && y == a)) return p; }
             return null;
         }
+
+        /// <summary>Whose connection holds the running match up. The game sends from every PC to every other PC and waits for all of them, so one bad way stops everybody; the
+        /// one to name is the end that the bad ways have in common, never somebody who only waits. myId = the PC that looks (its own fresh measurement "own" counts for its ways),
+        /// null = nobody's view. stands = the match clock stands although nobody paused: only then a way without any answer and a lost client count, with a running clock only what
+        /// was measured as slow. Returns the member of myId alone when this PC itself is the one: every way of it is bad (with one other player: only when "cut", its network is gone).</summary>
+        public static List<Member> Trouble(RoomState room, string myId, LinkReport own, bool stands, bool cut)
+        {
+            List<Member> who = new List<Member>(), on = new List<Member>();
+            if (room == null || room.Plan == null) return who;
+            Member me = null;
+            foreach (Member m in room.Members)
+            {
+                if (!room.Plan.Order.Contains(m.Id) || m.Status == null || Short(m.Id) == null) continue;
+                if (m.Id == myId) { me = m; on.Add(m); continue; }
+                if (!CoreUtil.IsInMatch(m.Status.Game)) continue;               // he left the match, or never came into it
+                if (!m.Online) { if (stands) who.Add(m); continue; }            // while the clock runs only his client is away
+                if (m.Status.Hangs && stands) { who.Add(m); continue; }         // his game takes no step
+                on.Add(m);
+            }
+            // the bad ways between those who are there
+            List<Member[]> bad = new List<Member[]>(), all = new List<Member[]>();
+            for (int i = 0; i < on.Count; i++)
+                for (int j = i + 1; j < on.Count; j++)
+                {
+                    LinkReport a = on[i] == me && own != null ? own : LinkReport.Read(on[i].Status.Links), b = on[j] == me && own != null ? own : LinkReport.Read(on[j].Status.Links);
+                    if (a == null || b == null) continue;                       // an older client on one side never answers: that says nothing about the way
+                    LinkReport.LinkLine x, y; a.Lines.TryGetValue(Short(on[j].Id), out x); b.Lines.TryGetValue(Short(on[i].Id), out y);
+                    if (x == null && y == null) continue;
+                    Member[] pair = new Member[] { on[i], on[j] }; all.Add(pair);
+                    if (Slow(x, stands) || Slow(y, stands)) bad.Add(pair);
+                }
+            if (me != null)
+            {
+                int mine = all.FindAll(delegate(Member[] p) { return p[0] == me || p[1] == me; }).Count, lost = bad.FindAll(delegate(Member[] p) { return p[0] == me || p[1] == me; }).Count;
+                if (lost > 0 && lost == mine && (mine > 1 || cut)) { who.Clear(); who.Add(me); return who; }
+                foreach (Member[] p in bad) if (p[0] == me || p[1] == me) { Member other = p[0] == me ? p[1] : p[0]; if (!who.Contains(other)) who.Add(other); }
+            }
+            // of the rest: who has more bad ways than good ones, the worst first; a single bad way left over names both its ends
+            while (true)
+            {
+                Remove(all, who); Remove(bad, who);
+                Member worst = null; int most = 0;
+                foreach (Member m in on)
+                {
+                    if (who.Contains(m)) continue;
+                    int n = all.FindAll(delegate(Member[] p) { return p[0] == m || p[1] == m; }).Count, b = bad.FindAll(delegate(Member[] p) { return p[0] == m || p[1] == m; }).Count;
+                    if (b > 1 && b * 2 > n && b > most) { worst = m; most = b; }
+                }
+                if (worst == null) break;
+                who.Add(worst);
+            }
+            foreach (Member[] p in bad) foreach (Member m in p) if (!who.Contains(m) && m != me) who.Add(m);
+            return who;
+        }
+
+        static bool Slow(LinkReport.LinkLine l, bool stands) { return l != null && (l.Ms < 0 ? stands : l.Ms >= LagMs || l.Loss >= LagLoss); }
+        static void Remove(List<Member[]> pairs, List<Member> who) { pairs.RemoveAll(delegate(Member[] p) { return who.Contains(p[0]) || who.Contains(p[1]); }); }
 
         /// <summary>The worst pairs of the room as one line; null = nothing to say.</summary>
         public static string Warning(RoomState room)
