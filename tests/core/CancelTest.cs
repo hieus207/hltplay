@@ -262,6 +262,18 @@ static partial class CoreTest
         w.Ms[FakeWays.K(Ip(1), Ip(2))] = 20; s.Run(4000);
         Check(Lags(s) == "- | - | - | -", "fine again");
 
+        // lost packets: 8% alone is nothing to say, together with a jerk that everybody felt it is
+        for (int i = 0; i < 4; i++) if (i != 2) w.Loss[FakeWays.K(Ip(2), Ip(i))] = 8;
+        s.Run(6000); Check(Lags(s) == "- | - | - | -", "few lost packets while the match runs well: no line: " + Lags(s));
+        m.StallMs = 2200; s.Run(5000);
+        Check(a.Game.Lag == "Chi" && b.Game.Lag == "Chi" && d.Game.Lag == "Chi" && c.Game.Lag == "Chi (you)", "the match jerks and Chi loses packets: named on every screen: " + Lags(s));
+        NetEvent jn = a.S.NetLog.FindLast(delegate(NetEvent x) { return x.Text.StartsWith("Trận bị khựng"); });
+        Check(jn != null && jn.Pair == "Chi" && jn.Text.Contains("mất 8% gói tin"), "and in the diary, for afterwards: " + (jn == null ? "-" : jn.Pair + ": " + jn.Text)); if (jn != null) Sentences.All.Add(jn.Text);
+        w.Loss.Clear(); s.Run(12000); Check(Lags(s) == "- | - | - | -", "over: no line: " + Lags(s));
+        s.Run(60000); DateTime from = s.Clock.Now; Func<int> notes = delegate { return a.S.NetLog.FindAll(delegate(NetEvent x) { return x.TimeUtc >= from.AddSeconds(-1) && x.Text.StartsWith("Trận bị khựng"); }).Count; }; m.StallMs = 2200; s.Run(8000);
+        jn = a.S.NetLog[a.S.NetLog.Count - 1]; Check(notes() == 1 && jn.Pair == "Cả trận" && jn.Text.Contains("chưa rõ do ai") && a.Game.Lag == null, "a jerk without a bad connection names nobody, but is written down: " + jn.Pair + ": " + jn.Text); Sentences.All.Add(jn.Text); Sentences.All.Add(jn.Pair);
+        s.Run(120000); Check(notes() == 1, "a match that runs well writes nothing");
+
         d.Game.Hang(true); m.StallMs = Never; s.Run(6500);              // the game of Dung takes no step, all the others wait for it
         Check(a.Game.Lag == "Dung" && b.Game.Lag == "Dung" && c.Game.Lag == "Dung" && d.Game.Lag == null, "a PC that makes everybody wait is named: " + Lags(s));
         d.Game.Hang(false); m.StallMs = 0; s.Run(4000);

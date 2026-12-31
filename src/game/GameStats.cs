@@ -8,7 +8,7 @@ namespace DeCheLan.GameCtl
     {
         const uint WorldCount = 0x3c, PlScore = 0x34, PlName = 0x44, PlAttr = 0x50, PlResult = 0x80, PlColor = 0x10c, PlHistory = 0x840, PlDiplomacy = 0x8c, PlCiv = 0x109;
         const uint ColorIndex = 0x26, ScoreTotal = 0x1c;
-        const int AtLiving = 11, AtOwned = 19, AtKills = 20, AtTechs = 21, AtVillagers = 37, AtRazings = 43, AtGold = 49, AttrCount = 50;
+        const int AtLiving = 11, AtOwned = 19, AtKills = 20, AtTechs = 21, AtExplored = 22, AtVillagers = 37, AtRazings = 43, AtGold = 49, AttrCount = 50;
         const int Ally = 2;                             // PlDiplomacy: one int per player number: 1 himself, 2 ally, 3 neutral, 4 enemy
 
         /// <summary>Null when something does not look like a match. "last" = the reading before, for the highest values (also from the match this one continues).</summary>
@@ -28,7 +28,7 @@ namespace DeCheLan.GameCtl
                 int color = p.I16(p.U32(pl + PlColor) + ColorIndex);
                 PlayerStats x = new PlayerStats { Number = i, Name = name, Color = color >= 0 && color < 8 ? color + 1 : 8, Result = res[0] == 1 || res[0] == 2 ? res[0] : 0 };
                 x.Kills = Int(at, AtKills); x.Razings = Int(at, AtRazings); x.Techs = Int(at, AtTechs); x.Gold = Int(at, AtGold);
-                x.Villagers = Int(at, AtVillagers); x.Population = Int(at, AtLiving);
+                x.Villagers = Int(at, AtVillagers); x.Population = Int(at, AtLiving); x.Explored = Math.Min(100, Int(at, AtExplored));
                 x.Losses = Math.Max(0, Int(at, AtOwned) - x.Population);        // the way the game does it (0x4f247d)
                 x.Score = (int)p.U32(p.U32(pl + PlScore) + ScoreTotal);
                 byte[] civ = p.TryRead(pl + PlCiv, 1); x.Civ = civ != null && civ[0] <= 16 ? civ[0] : 0;

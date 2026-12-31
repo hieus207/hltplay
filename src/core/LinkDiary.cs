@@ -58,6 +58,13 @@ namespace DeCheLan
             Save(add); return true;
         }
 
+        /// <summary>Something that is no change of a pair: a match that stood still, and whose connection it was.</summary>
+        public void Note(DateTime now, string who, string text, int level)
+        {
+            List<NetEvent> add = new List<NetEvent> { new NetEvent { TimeUtc = now, Pair = who, Text = text, Level = level } }, n = new List<NetEvent>(_all);
+            n.AddRange(add); if (n.Count > Keep) n.RemoveRange(0, n.Count - Keep); _all = n; Save(add);
+        }
+
         // ---- the file: one line each, "time <tab> level <tab> pair <tab> text <tab> why"
         static string Flat(string s) { return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
         static string Line(NetEvent e) { return e.TimeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) + "\t" + e.Level + "\t" + Flat(e.Pair) + "\t" + Flat(e.Text) + "\t" + Flat((e.Why ?? "").Replace("\n", "¶")) + "\r\n"; }

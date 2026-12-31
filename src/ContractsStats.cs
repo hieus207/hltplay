@@ -16,6 +16,7 @@ namespace DeCheLan
         public int Kills, Razings, Losses, Techs, Gold, Score;
         public int Villagers, VillagersHigh;            // now, and the most at one time
         public int Population, PopulationHigh;
+        public int Explored;                            // percent of the map, 0 = unknown (matches from before 0.3.17)
         public int ToolMs, BronzeMs, IronMs;            // match clock when the age was REACHED, 0 = never; see StatsRules.ClickMs
         public byte[] History;                          // population, one value every StatsRules.SampleMs of the match clock
         internal PlayerStats Copy() { return (PlayerStats)MemberwiseClone(); }
@@ -85,7 +86,7 @@ namespace DeCheLan
                     b.Append("{\"id\":\"" + p.Id + "\",\"n\":\"");
                     foreach (char c in p.Name ?? "") if (c == '"' || c == '\\' || c < 32 || c > 126) b.Append("\\u").Append(((int)c).ToString("x4")); else b.Append(c);
                     b.Append("\",\"team\":" + (t + 1) + ",\"ci\":" + p.Civ + ",\"res\":" + p.Result + ",\"k\":" + p.Kills + ",\"lo\":" + p.Losses + ",\"ra\":" + p.Razings + ",\"v\":" + p.VillagersHigh + ",\"te\":" + p.Techs + ",\"g\":" + p.Gold
-                        + ",\"a2\":" + p.ToolMs + ",\"a3\":" + p.BronzeMs + ",\"a4\":" + p.IronMs + ",\"pop\":" + p.PopulationHigh + ",\"sc\":" + p.Score + "}");
+                        + ",\"a2\":" + p.ToolMs + ",\"a3\":" + p.BronzeMs + ",\"a4\":" + p.IronMs + ",\"pop\":" + p.PopulationHigh + ",\"lp\":" + p.Population + (p.Explored > 0 ? ",\"x\":" + p.Explored : "") + ",\"sc\":" + p.Score + "}");
                 }
             return b.Append("]}").ToString();
         }

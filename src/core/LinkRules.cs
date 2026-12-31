@@ -110,6 +110,8 @@ namespace DeCheLan
         public const int BadForMs = 8000;               // so long before a detour is chosen
         public const int AnswerMs = 60000;             // the one in the middle has so long to answer
         public const int ProveMs = 20000;               // so long a detour may take to become good
+        public const int GoneMs = 5000;                 // running match: the one in the middle is away so long before somebody else takes over
+        public const int AgainMs = 60000;               // running match: a detour that went bad is tried once more after this
 
         public static string Short(string id) { return id == null || id.Length < 8 ? null : id.Substring(0, 8); }
 
@@ -168,8 +170,8 @@ namespace DeCheLan
         /// <summary>Whose connection holds the running match up. The game sends from every PC to every other PC and waits for all of them, so one bad way stops everybody; the
         /// one to name is the end that the bad ways have in common, never somebody who only waits. myId = the PC that looks (its own fresh measurement "own" counts for its ways),
         /// null = nobody's view. stands = the match clock stands although nobody paused: only then a way without any answer and a lost client count, with a running clock only what
-        /// was measured as slow. Returns the member of myId alone when this PC itself is the one: every way of it is bad (with one other player: only when "cut", its network is gone).</summary>
-        public static List<Member> Trouble(RoomState room, string myId, LinkReport own, bool stands, bool cut)
+        /// was measured as slow; "jerks" = it stood for a moment just now, then less lost packets are enough to be named. Returns the member of myId alone when this PC itself is the one: every way of it is bad (with one other player: only when "cut", its network is gone).</summary>
+        public static List<Member> Trouble(RoomState room, string myId, LinkReport own, bool stands, bool cut, bool jerks = false)
         {
             List<Member> who = new List<Member>(), on = new List<Member>();
             if (room == null || room.Plan == null) return who;
@@ -193,7 +195,7 @@ namespace DeCheLan
                     LinkReport.LinkLine x, y; a.Lines.TryGetValue(Short(on[j].Id), out x); b.Lines.TryGetValue(Short(on[i].Id), out y);
                     if (x == null && y == null) continue;
                     Member[] pair = new Member[] { on[i], on[j] }; all.Add(pair);
-                    if (Slow(x, stands) || Slow(y, stands)) bad.Add(pair);
+                    if (Slow(x, stands, jerks) || Slow(y, stands, jerks)) bad.Add(pair);
                 }
             if (me != null)
             {
@@ -219,7 +221,16 @@ namespace DeCheLan
             return who;
         }
 
-        static bool Slow(LinkReport.LinkLine l, bool stands) { return l != null && (l.Ms < 0 ? stands : l.Ms >= LagMs || l.Loss >= LagLoss); }
+        static bool Slow(LinkReport.LinkLine l, bool stands, bool jerks) { return l != null && (l.Ms < 0 ? stands : l.Ms >= LagMs || l.Loss >= (jerks ? WarnLoss : LagLoss)); }
+
+        /// <summary>The worst way of this member, for the diary; null = nothing measured.</summary>
+        public static LinkPair Worst(RoomState room, Member m)
+        {
+            LinkPair w = null;
+            foreach (LinkPair p in Pairs(room)) if ((p.A == m || p.B == m) && (w == null || p.Loss > w.Loss || (p.Loss == w.Loss && p.Ms > w.Ms))) w = p;
+            return w;
+        }
+
         static void Remove(List<Member[]> pairs, List<Member> who) { pairs.RemoveAll(delegate(Member[] p) { return who.Contains(p[0]) || who.Contains(p[1]); }); }
 
         /// <summary>The worst pairs of the room as one line; null = nothing to say.</summary>
@@ -304,10 +315,10 @@ namespace DeCheLan
             return l;
         }
 
-        /// <summary>Why this pair has no direct way, as far as the two PCs can see it themselves, and what each of them can do; null = it has one.</summary>
+        /// <summary>Why this pair has no direct way, as far as the two PCs can see it themselves, and what each of them can do; null = it has one. A detour is none: the reason below it stays the same.</summary>
         public static string Why(RoomState room, LinkPair p)
         {
-            if (Straight(p)) return null;
+            if (p.Way != 'v' && Straight(p)) return null;
             string say = string.Join(" ", Reasons(room, p, true).ToArray()); List<string> l = new List<string>();
             foreach (Member m in new[] { p.A, p.B })
             {
@@ -321,6 +332,13 @@ namespace DeCheLan
                 if (r != null && r.Net == "") l.Add("Cách sửa: " + n + " cập nhật client lên bản mới.");
             }
             if (p.Ms < 0) l.Add("Hai người xem dòng Tường lửa trong Cài đặt."); l.Insert(0, say);
+            if (Sign(p.A, "k") && Sign(p.B, "k") && !Sign(p.A, "bwv") && !Sign(p.B, "bwv"))      // ZeroTier takes IPv6 by itself when both have it, no router is in the way then
+            {
+                bool x = Sign(p.A, "6"), y = Sign(p.B, "6"); string a = CoreUtil.Name(p.A), b = CoreUtil.Name(p.B);
+                if (x && y) l.Insert(1, "IPv6: cả hai máy đều có mà vẫn chưa nối thẳng được.");
+                else if (x || y) { l.Insert(1, "IPv6: " + (x ? a : b) + " có, " + (x ? b : a) + " không có."); l.Add("Thử: " + (x ? b : a) + " bật IPv6 trong trang quản lý modem."); }
+                else { l.Insert(1, "IPv6: cả hai máy đều không có."); l.Add("Thử: cả hai bật IPv6 trong trang quản lý modem."); }
+            }
             return string.Join("\n", l.ToArray());
         }
 
@@ -379,9 +397,17 @@ namespace DeCheLan
             return over < BadMs && (p.Ms < 0 || p.Loss >= BadLoss || (over <= p.Ms - GainMs && over * 3 <= p.Ms * 2));
         }
 
+        /// <summary>The way between these two already carries somebody else (one of them is in the middle of a detour, the other one an end of it). It cannot get a detour itself: Windows would be told
+        /// to go to b over c and to c over d, and our service refuses such an order as a whole.</summary>
+        internal static bool Carries(RoomState room, string a, string b)
+        {
+            return Detour.Read(room.Via).Exists(delegate(Detour d) { return d.State == Detour.Agreed && ((d.C == a && (d.A == b || d.B == b)) || (d.C == b && (d.A == a || d.B == a))); });
+        }
+
         /// <summary>Whom to ask first: somebody who says yes by himself, if the way over him is good enough, else the quickest; null = nobody helps.</summary>
         public static DetourChoice First(RoomState room, LinkPair p, string a, string b, ICollection<string> not, bool autoOnly)
         {
+            if (Carries(room, a, b)) return null;
             List<DetourChoice> l = Choices(room, a, b).FindAll(delegate(DetourChoice c) { return Gains(p, c.Ms) && (not == null || !not.Contains(c.Id)); });
             return l.Find(delegate(DetourChoice c) { return c.Auto; }) ?? (autoOnly || l.Count == 0 ? null : l[0]);
         }
@@ -436,6 +462,8 @@ namespace DeCheLan
         readonly Dictionary<string, int> _before = new Dictionary<string, int>();
         readonly Dictionary<string, HashSet<string>> _tried = new Dictionary<string, HashSet<string>>();      // pair -> who was asked for it already, so that two who do not help are not asked in turns
 
+        readonly Dictionary<string, DateTime> _gone = new Dictionary<string, DateTime>(), _rest = new Dictionary<string, DateTime>();      // running match: pair -> the one in the middle is away since / the detour was given up at
+
         static bool Same(Detour d, string a, string b) { return d.A == a && d.B == b; }
 
         /// <summary>The answer of the one who was asked. Returns the new Via.</summary>
@@ -485,12 +513,20 @@ namespace DeCheLan
                 string s = LinkRules.Short(m.Id); LinkReport r = m.Online && m.Status != null ? LinkReport.Read(m.Status.Links) : null;
                 if (s != null && r != null) rep[s] = r;
             }
+            HashSet<string> here = new HashSet<string>(); foreach (Member m in room.Members) { string s = LinkRules.Short(m.Id); if (s != null) here.Add(s); }
             foreach (Detour d in Detour.Read(room.Via))
             {
+                if (!waiting)
+                {
+                    Detour r = Running(room, now, d, LinkRules.Find(pairs, d.A, d.B), rep, here, log);
+                    if (r != null) keep.Add(r);
+                    continue;
+                }
+                _gone.Remove(d.A + d.B); _rest.Remove(d.A + d.B);
                 string k = d.A + d.B; bool there = d.C == Detour.ZeroTier || rep.ContainsKey(d.C);
                 if (!rep.ContainsKey(d.A) || !rep.ContainsKey(d.B)) { _badSince.Remove(k); _tried.Remove(k); continue; }
                 LinkPair p = LinkRules.Find(pairs, d.A, d.B);
-                if (d.Open && waiting && p != null && p.Way != 'v')
+                if (d.Open && p != null && p.Way != 'v')
                 {
                     HashSet<string> not; if (!_tried.TryGetValue(k, out not)) _tried[k] = not = new HashSet<string>(); not.Add(d.C);
                     DetourChoice c = LinkRules.Level(p) == 0 || LinkRules.Lacks(p) != null ? null : LinkRules.First(room, p, d.A, d.B, not, true);
@@ -502,8 +538,7 @@ namespace DeCheLan
                 double age = (now - _since[d.Key]).TotalMilliseconds;
                 if (d.State == Detour.Asked)
                 {
-                    if (!waiting) _since[d.Key] = now;                          // nobody sees a question inside the game
-                    else if (age > LinkRules.AnswerMs) { d.State = Detour.Silent; log("links: " + d.Key + " no answer"); }
+                    if (age > LinkRules.AnswerMs) { d.State = Detour.Silent; log("links: " + d.Key + " no answer"); }
                     keep.Add(d); continue;
                 }
                 if (!rep[d.A].Path || !rep[d.B].Path || !rep[d.C].Path || !rep[d.C].Forward) { _since[d.Key] = now; keep.Add(d); continue; }       // still waits for the one "Yes" of Windows
@@ -517,9 +552,14 @@ namespace DeCheLan
                 string a = LinkRules.Short(p.A.Id), b = LinkRules.Short(p.B.Id); if (string.CompareOrdinal(a, b) > 0) { string t = a; a = b; b = t; }
                 string k = a + b;
                 if (keep.Exists(delegate(Detour d) { return Same(d, a, b); })) continue;
-                if (LinkRules.Level(p) == 0) { _badSince.Remove(k); continue; }
+                if (LinkRules.Level(p) == 0 || (!waiting && p.Way != 'r' && LinkRules.Level(p) < 2)) { _badSince.Remove(k); continue; }      // running match: a direct way is only left when it is really bad
                 if (!_badSince.ContainsKey(k)) _badSince[k] = now;
-                if (!waiting || (now - _badSince[k]).TotalMilliseconds < LinkRules.BadForMs || LinkRules.Lacks(p) != null) continue;     // nobody is asked for something that cannot work
+                if ((now - _badSince[k]).TotalMilliseconds < LinkRules.BadForMs || LinkRules.Lacks(p) != null) continue;     // nobody is asked for something that cannot work
+                if (!waiting)                                                   // nobody sees a question inside the game: only over somebody who always says yes
+                {
+                    _tried.Remove(k); Detour o = Over(room, p, new Detour { A = a, B = b, C = "", State = Detour.Agreed }, now, log); if (o != null) keep.Add(o);
+                    continue;
+                }
                 _tried.Remove(k); DetourChoice c = LinkRules.First(room, p, a, b, null, false);
                 if (c != null)
                 {
@@ -528,6 +568,61 @@ namespace DeCheLan
                 }
             }
             return Detour.Write(keep);
+        }
+
+        /// <summary>A detour while a match runs (or is prepared or interrupted). A few seconds without a player end nothing: he comes back and the way is still there. When the one in the middle
+        /// stays away or the way over him goes bad, somebody who always says yes takes over without a question. Null = the detour ends.</summary>
+        Detour Running(RoomState room, DateTime now, Detour d, LinkPair p, Dictionary<string, LinkReport> rep, HashSet<string> here, Action<string> log)
+        {
+            string k = d.A + d.B; DateTime t;
+            if (!here.Contains(d.A) || !here.Contains(d.B)) { _badSince.Remove(k); _tried.Remove(k); _gone.Remove(k); _rest.Remove(k); return null; }      // left the room
+            if (d.State == Detour.Left) return d;
+            if (!rep.ContainsKey(d.A) || !rep.ContainsKey(d.B)) { _since[d.Key] = now; _gone.Remove(k); return d; }
+            if (d.State != Detour.Agreed)
+            {
+                if (d.State == Detour.Asked) _since[d.Key] = now;               // nobody sees a question inside the game: his time to answer runs in the waiting room only
+                if (p == null || p.Way == 'v' || LinkRules.Level(p) == 0 || LinkRules.Lacks(p) != null) return d;
+                bool rested = false;
+                if (_rest.TryGetValue(k, out t))
+                {
+                    if ((now - t).TotalMilliseconds < LinkRules.AgainMs) return d;
+                    _rest.Remove(k); _tried.Remove(k); rested = true;
+                    DetourChoice again = LinkRules.Choices(room, d.A, d.B).Find(delegate(DetourChoice c) { return c.Id == d.C; });      // he had said yes for this pair
+                    if (again != null && LinkRules.Gains(p, again.Ms) && !LinkRules.Carries(room, d.A, d.B)) { log("links: " + d.Key + " is tried again"); d.State = Detour.Agreed; Remember(room, d); return d; }
+                }
+                Detour other = Over(room, p, d, now, log); if (other != null) return other;
+                if (rested) _rest[k] = now;                                     // not now: once more after the next rest
+                return d;
+            }
+            if (!rep.ContainsKey(d.C))
+            {
+                if (!_gone.TryGetValue(k, out t)) _gone[k] = t = now;
+                _since[d.Key] = now;
+                Detour o = p == null || p.Way == 'v' || LinkRules.Level(p) == 0 || (now - t).TotalMilliseconds < LinkRules.GoneMs ? null : Over(room, p, d, now, log);
+                if (o != null) return o;
+                if (here.Contains(d.C)) return d;
+                log("links: " + d.Key + " ended, the one in the middle is gone"); _since.Remove(d.Key); _badSince.Remove(k); _gone.Remove(k); return null;
+            }
+            _gone.Remove(k);
+            if (!_since.ContainsKey(d.Key)) _since[d.Key] = now;
+            if (!rep[d.A].Path || !rep[d.B].Path || !rep[d.C].Path || !rep[d.C].Forward) { _since[d.Key] = now; return d; }
+            int before; if (!_before.TryGetValue(k, out before)) before = -1;
+            if (p == null || (p.Way == 'v' && p.Ms >= 0 && p.Loss < LinkRules.BadLoss && (before < 0 || p.Ms < before))) { _since[d.Key] = now; return d; }
+            if ((now - _since[d.Key]).TotalMilliseconds <= LinkRules.ProveMs) return d;
+            log("links: " + d.Key + " went bad in the match: " + p.Ms + " ms, " + p.Loss + "% lost, before " + before);
+            Detour n = Over(room, p, d, now, log); if (n != null) return n;
+            _since.Remove(d.Key); _rest[k] = now; d.State = Detour.Useless; return d;
+        }
+
+        /// <summary>Somebody else who always says yes for this pair, already agreed; null = nobody. Everybody is taken once until the pair has rested.</summary>
+        Detour Over(RoomState room, LinkPair p, Detour d, DateTime now, Action<string> log)
+        {
+            string k = d.A + d.B; HashSet<string> not; if (!_tried.TryGetValue(k, out not)) _tried[k] = not = new HashSet<string>(); not.Add(d.C);
+            DetourChoice c = LinkRules.First(room, p, d.A, d.B, not, true); if (c == null) return null;
+            log("links: " + LinkRules.Text(p) + " -> over " + c.Name + ", who always says yes, about " + c.Ms + " ms");
+            not.Add(c.Id); _since.Remove(d.Key); _gone.Remove(k); _rest.Remove(k); int before; bool had = _before.TryGetValue(k, out before);
+            Detour n = new Detour { A = d.A, B = d.B, C = c.Id, State = Detour.Agreed }; Remember(room, n); if (p.Way == 'v' && had) _before[k] = before;
+            return n;
         }
     }
 }

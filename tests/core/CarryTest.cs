@@ -51,6 +51,54 @@ static partial class CoreTest
         LinkReport q = LinkReport.Read("1;5;1;0;1;kb6z"); Check(q.Auto && q.Net == "kb6" && LinkReport.Read(q.Write()).Net == "kb6" && !LinkReport.Read("1;5;1;0").Auto && LinkReport.Read("1;5;1;0").Net == "", "report with and without the new parts");
     }
 
+    /// <summary>0.3.17: a detour in a running match outlives a few seconds without a player, and somebody else takes over when the one in the middle is really gone.</summary>
+    static void CarryInMatch()
+    {
+        Console.WriteLine("links: the detour in a running match");
+        FakeWays w = new FakeWays(); w.Ms[FakeWays.K(Ip(1), Ip(2))] = 300; w.Ms[FakeWays.K(Ip(1), Ip(4))] = 40;      // Bao - Cuong is bad; Dung 40, Em 60 ms
+        Sim s = Net(w, true, "An", "Bao", "Cuong", "Dung", "Em"); Client a = s.Clients[0], b = s.Clients[1], c = s.Clients[2], d = s.Clients[3], e = s.Clients[4];
+        w.Ms[FakeWays.K(Ip(0), Ip(1))] = 90;
+        s.Run(13000); d.App.AnswerDetour(d.S.DetourAsk.Key, true); s.Run(6000); string via = Via(s); Check(Count(via, Detour.Agreed) == 1 && w.Paths[Ip(3)].Forward, "Dung carries: " + via);
+        e.App.SetAutoCarry(true); StartNew(s); s.Run(5000);
+
+        s.Hub.Drop(b.S.MyId); s.Run(4000);
+        Check(Via(s) == via && w.Paths[Ip(3)].Forward && w.Paths[Ip(2)].Routes.Count == 1, "Bao is away for 4 s: the way stays on the others: " + Via(s));
+        s.Hub.Return(b.Rooms); s.Run(4000);
+        Check(Via(s) == via && w.Paths[Ip(1)].Routes.Count == 1 && w.Paths[Ip(2)].Routes.Count == 1 && w.Paths[Ip(3)].Forward && Phase(a) == RoomPhase.Playing, "he is back: still the same detour: " + Via(s));
+        s.Hub.Drop(d.S.MyId); s.Run(3000); s.Hub.Return(d.Rooms); s.Run(6000);
+        Check(Via(s) == via && w.Paths[Ip(1)].Routes.Count == 1, "the one in the middle is away for 3 s: he goes on: " + Via(s));
+        w.Loss[FakeWays.K(Ip(1), Ip(2))] = 30; s.Run(10000); w.Loss.Clear(); s.Run(5000); Check(Via(s) == via, "10 s of lost packets end nothing: " + Via(s));
+
+        d.App.LeaveRoom(); s.Run(16000);
+        Check(Count(Via(s), Detour.Agreed) == 1 && w.Paths[Ip(4)].Forward && w.Paths[Ip(1)].Routes[Ip(2)] == Ip(4) && w.Paths[Ip(2)].Routes[Ip(1)] == Ip(4), "he leaves: Em, who always says yes, takes over: " + Via(s));
+        Check(s.Clients.TrueForAll(delegate(Client x) { return x.S.DetourAsk == null; }), "without a question to anybody");
+        e.App.LeaveRoom(); s.Run(30000); Check(Via(s) == "" && w.Paths[Ip(1)].Routes.Count == 0, "nobody left who always says yes: back to ZeroTier: " + Via(s));
+
+        // a pair that goes bad in the match
+        w = new FakeWays(); s = Net(w, true, "An", "Bao", "Cuong", "Dung"); a = s.Clients[0]; d = s.Clients[3]; d.App.SetAutoCarry(true); StartNew(s); s.Run(5000); Check(Via(s) == "", "all fine: no detour");
+        w.Loss[FakeWays.K(Ip(1), Ip(2))] = 7; s.Run(15000); Check(Via(s) == "", "some lost packets: left alone");
+        w.Loss[FakeWays.K(Ip(1), Ip(2))] = 25; s.Run(5000); Check(Via(s) == "", "a short burst: left alone");
+        s.Run(6000); Check(Count(Via(s), Detour.Agreed) == 1 && w.Paths[Ip(3)].Forward, "many lost packets for longer: over Dung: " + Via(s));
+
+        // the detour itself goes bad, nobody else is there: given up, tried again after a minute
+        w = new FakeWays(); w.Ms[FakeWays.K(Ip(1), Ip(2))] = 300; s = Net(w, true, "An", "Bao", "Cuong", "Dung"); d = s.Clients[3]; d.App.SetAutoCarry(true); s.Run(20000); via = Via(s); Check(Count(via, Detour.Agreed) == 1, "agreed: " + via);
+        StartNew(s); s.Run(5000); w.DetourSlow = true; s.Run(26000); Check(Count(Via(s), Detour.Useless) == 1 && w.Paths[Ip(1)].Routes.Count == 0, "bad for 20 s: the old way: " + Via(s));
+        w.DetourSlow = false; s.Run(30000); Check(Count(Via(s), Detour.Useless) == 1, "not tried at once"); s.Run(45000); Check(Via(s) == via && w.Paths[Ip(1)].Routes.Count == 1, "tried again and good: " + Via(s));
+        // the moment of the second try is a bad one: it is not the last
+        w.DetourSlow = true; s.Run(26000); w.DetourSlow = false; w.Loss[FakeWays.K(Ip(1), Ip(3))] = 7; s.Run(75000); Check(Count(Via(s), Detour.Useless) == 1, "a leg loses packets when it is his turn again: " + Via(s));
+        w.Loss.Clear(); s.Run(70000); Check(Via(s) == via, "but he gets it the time after: " + Via(s));
+
+        // the way to the one in the middle goes bad: it never gets a detour itself while it carries, the pair changes over first
+        w = new FakeWays(); w.Ms[FakeWays.K(Ip(1), Ip(2))] = 300; w.Ms[FakeWays.K(Ip(1), Ip(4))] = 40; s = Net(w, true, "An", "Bao", "Cuong", "Dung", "Em"); s.Clients[3].App.SetAutoCarry(true); s.Run(20000); via = Via(s);
+        s.Clients[4].App.SetAutoCarry(true); StartNew(s); s.Run(5000); w.Ms[FakeWays.K(Ip(1), Ip(3))] = 320; bool twice = false;
+        for (int i = 0; i < 60; i++)
+        {
+            s.Run(1000);
+            foreach (FakePath fp in w.Paths.Values) foreach (string hop in fp.Routes.Values) if (fp.Routes.ContainsKey(hop)) twice = true;
+        }
+        Check(!twice, "no order with a hop that has a way of its own"); Check(w.Paths[Ip(1)].Routes[Ip(2)] == Ip(4), "Bao - Cuong goes over Em now: " + Via(s));
+    }
+
     static void Diary()
     {
         Console.WriteLine("the diary of the network map");
@@ -63,7 +111,11 @@ static partial class CoreTest
         x = LinkRules.Warning(Ways(new[] { "kw", "k", "k", "kn" }, "01", "02")); Check(x == "P0 không nối thẳng được với P1, P2 (170 ms). Máy P0 đang bật WARP.", "the line in the room says who, with whom and why: " + x);
         x = LinkRules.Warning(Ways(new[] { "kn", "kn", "k" }, "01")); Check(x == "P0 và P1 không nối thẳng được với nhau (170 ms). Có thể do modem của P0 chưa bật UPnP (hỏi không thấy trả lời). Có thể do modem của P1 chưa bật UPnP (hỏi không thấy trả lời).", "both the same: " + x);
         x = WhyOf(Ways(new[] { "kr", "kv", "k" }, "01"), "0", "1"); Check(x.Contains("nằm sau một router khác") && x.Contains("đang bật VPN"), "both have something: " + x);
-        x = WhyOf(Ways(new[] { "k", "k", "k" }, "01"), "0", "1"); Check(x.StartsWith("Chưa tìm ra"), "nothing to see is said so: " + x);
+        x = WhyOf(Ways(new[] { "k", "k", "k" }, "01"), "0", "1"); Check(x.StartsWith("Chưa tìm ra") && x.Contains("IPv6: cả hai máy đều không có."), "nothing to see is said so: " + x);
+        x = WhyOf(Ways(new[] { "kn6", "kh", "k" }, "01"), "0", "1"); Check(x.Contains("IPv6: P0 có, P1 không có.") && x.Contains("P1 bật IPv6"), "one has IPv6: " + x);
+        x = WhyOf(Ways(new[] { "k6", "k6", "k" }, "01"), "0", "1"); Check(x.Contains("cả hai máy đều có") && !x.Contains("bật IPv6"), "both have IPv6: " + x);
+        RoomState rv = Ways(new[] { "kn", "kh", "k" }, "01"); foreach (Member m in rv.Members) m.Status.Links = m.Status.Links.Replace(",170,0,r", ",15,0,v");
+        x = LinkRules.Why(rv, LinkRules.Find(LinkRules.Pairs(rv), "aaaaaaa0", "aaaaaaa1")) ?? ""; Check(x.Contains("P0 chưa bật UPnP") && x.Contains("P1 mỗi lần nối"), "a pair on a detour has its reason too: " + x);
 
         string f = Path.Combine(Path.GetTempPath(), "dcl-netlog-" + Guid.NewGuid().ToString("N") + ".txt"); DateTime t = new DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc);
         try

@@ -18,6 +18,8 @@ namespace DeCheLan
             if (_path != null) { try { _path.Dispose(); } catch (Exception e) { _log.Write("end: path " + e.Message); } }
         }
 
+        HashSet<string> _held = new HashSet<string>();      // keys of the detours this PC takes part in right now
+
         void LinkStep(DateTime now)
         {
             if (_links == null || (now - _linkAt).TotalMilliseconds < 1000) return;
@@ -25,7 +27,7 @@ namespace DeCheLan
             if (_room == null || _myIp == null)
             {
                 if (!_linksOn) return;
-                _linksOn = false; _links.Stop(); _linkReport = new LinkReport(); _detours = null; _linkSaid = _askSig = _answered = null; _ask = null; if (_netLog != null) _netLog.Forget();
+                _linksOn = false; _links.Stop(); _linkReport = new LinkReport(); _detours = null; _linkSaid = _askSig = _answered = null; _ask = null; _held.Clear(); if (_netLog != null) _netLog.Forget();
                 if (_path != null) _path.Want(new Dictionary<string, string>(), false);
                 return;
             }
@@ -42,6 +44,8 @@ namespace DeCheLan
             _links.SetPeers(peers);
 
             // own part of the detours the host has chosen
+            bool match = _room.Phase != RoomPhase.Waiting; HashSet<string> held = new HashSet<string>(); Dictionary<string, Member> all = new Dictionary<string, Member>();     // all = also who is away for the moment
+            foreach (Member m in _room.Members) { string id = LinkRules.Short(m.Id); if (id != null && !string.IsNullOrEmpty(m.Ip)) all[id] = m; }
             bool may = _path != null && _path.Fits(_myIp), installed = may && _path.Installed, pass = false;
             Dictionary<string, string> routes = new Dictionary<string, string>(); List<string> over = new List<string>();
             foreach (Detour d in Detour.Read(_room.Via))
@@ -49,11 +53,13 @@ namespace DeCheLan
                 if (!may) break;
                 if (d.State != Detour.Agreed) continue;
                 string other = d.A == me ? d.B : d.B == me ? d.A : null;
-                if (d.C == me && who.ContainsKey(d.A) && who.ContainsKey(d.B)) pass = true;
+                bool keep = match && _held.Contains(d.Key);     // in a match a way that is in use stays when an end loses the room for a moment: his game may still be there
+                if (d.C == me && ((who.ContainsKey(d.A) && who.ContainsKey(d.B)) || (keep && all.ContainsKey(d.A) && all.ContainsKey(d.B)))) { pass = true; held.Add(d.Key); }
+                if (keep && other != null && !who.ContainsKey(other) && all.ContainsKey(other) && who.ContainsKey(d.C) && rep[d.C].Path && rep[d.C].Forward) { routes[all[other].Ip] = who[d.C].Ip; held.Add(d.Key); continue; }
                 if (other == null || !who.ContainsKey(other) || !who.ContainsKey(d.C)) continue;
-                if (rep[d.C].Path && rep[d.C].Forward && rep[other].Path) { routes[who[other].Ip] = who[d.C].Ip; over.Add(other); }      // not before the one in the middle passes traffic on
+                if (rep[d.C].Path && rep[d.C].Forward && rep[other].Path) { routes[who[other].Ip] = who[d.C].Ip; over.Add(other); held.Add(d.Key); }      // not before the one in the middle passes traffic on
             }
-            if (installed) _path.Want(routes, pass);
+            _held = held; if (installed) _path.Want(routes, pass);
 
             LinkReport n = new LinkReport { Port = _links.Port, Path = installed, Forward = installed && pass && _path.Forwarding, Auto = installed && _set.AutoCarry, Net = _vlan != null && _vlan.Phase == VlanPhase.Ready && _vlan.Ip == _myIp && _vlan.Net != null ? _vlan.Net : "" };
             foreach (LinkResult x in _links.Results())
@@ -119,7 +125,36 @@ namespace DeCheLan
         }
 
         public const int LagStandMs = 2500;            // the clock of the own game stands this long: it waits for somebody
-        DateTime _lagAt = DateTime.MinValue; string _lagSeen, _lagSaid;
+        public const int JerkMs = 1500, JerkForMs = 10000;      // it stood so long (the clock is told once a game second, which is a whole second at normal speed): felt by everybody, and so long after that few lost packets are enough to name somebody
+        public const int JerkLostMs = 15000;            // longer: somebody is gone, the room itself speaks of that
+        public const int JerkNoteMs = 60000;            // the same line of the diary not more often than this
+        DateTime _lagAt = DateTime.MinValue, _jerkAt = DateTime.MinValue, _jerkNoteAt = DateTime.MinValue; string _lagSeen, _lagSaid, _jerkWho; int _jerk;
+
+        /// <summary>The match clock moves again after it stood: a jerk that everybody has felt is remembered for the line in the game and for the diary.</summary>
+        void Jerked(DateTime now, int clock)
+        {
+            int ms = StandMs(now); if (ms < JerkMs || ms > JerkLostMs || clock <= 0 || !InOwnMatch() || _room.Phase != RoomPhase.Playing || Decided()) return;
+            _jerkAt = now; _jerk = Math.Max(_jerk, ms); _log.Write("links: the match stood for " + ms + " ms at " + clock);
+        }
+
+        bool Decided() { return _stats != null && _stats.Final && _room != null && _room.Plan != null && _stats.MatchId == _room.Plan.MatchId && _stats.Attempt == _room.Plan.Attempt; }
+
+        /// <summary>A few seconds after a jerk, when the measured loss has arrived: one line in the diary, whose connection it was as far as it can be seen.</summary>
+        void JerkNote(DateTime now, List<Member> who)
+        {
+            if (_jerk == 0 || _netLog == null || _room == null || (who.Count == 0 && (now - _jerkAt).TotalMilliseconds < 3000)) return;
+            int ms = _jerk; _jerk = 0; string key = string.Join(",", who.ConvertAll(delegate(Member m) { return m.Id; }).ToArray()); if (key == _jerkWho && (now - _jerkNoteAt).TotalMilliseconds < JerkNoteMs) return;
+            _jerkNoteAt = now; _jerkWho = key; string sec = (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            if (who.Count == 0) { string none = "Trận bị khựng " + sec + " giây, chưa rõ do ai: các đường nối đều bình thường."; _netLog.Note(now, "Cả trận", none, 1); }
+            else
+            {
+                List<string> names = new List<string>(); LinkPair worst = null;
+                foreach (Member m in who) { names.Add(CoreUtil.Name(m)); LinkPair p = LinkRules.Worst(_room, m); if (p != null && (worst == null || p.Loss > worst.Loss)) worst = p; }
+                string how = worst == null || worst.Ms < 0 ? "không trả lời" : worst.Loss >= LinkRules.WarnLoss ? "mất " + worst.Loss + "% gói tin, " + worst.Ms + " ms" : worst.Ms + " ms";
+                string text = "Trận bị khựng " + sec + " giây do kết nối: " + how + "."; _netLog.Note(now, string.Join(", ", names.ToArray()), text, 2);
+            }
+            _dirty = true;
+        }
 
         /// <summary>Inside the running game, on the own screen only: whose connection holds the match up ("name: connection problem..."). Looked at once a second; the line
         /// changes when two looks in a row agree, so a single late report of another PC names nobody wrongly. Nothing while the match is paused or decided.</summary>
@@ -128,17 +163,18 @@ namespace DeCheLan
             if ((now - _lagAt).TotalMilliseconds < 1000) return;
             _lagAt = now; PingStep();
             string say = null;
-            bool decided = _stats != null && _stats.Final && _room != null && _room.Plan != null && _stats.MatchId == _room.Plan.MatchId && _stats.Attempt == _room.Plan.Attempt;
+            bool decided = Decided(); if (decided || _room == null || (now - _jerkAt).TotalMilliseconds > JerkForMs) _jerk = 0;
             if (_game.Phase == GamePhase.Playing && !_game.Hangs && !decided)
             {
-                bool stands = StandMs(now) >= LagStandMs;
+                int stood = StandMs(now); bool stands = stood >= LagStandMs, jerks = stood >= JerkMs || (now - _jerkAt).TotalMilliseconds < JerkForMs;
                 string me = CoreUtil.GameName(_set.Nickname) + " (you)";
                 if (_room == null) say = _cutGame && stands ? me : null;
                 else if (InOwnMatch() && (_room.Phase == RoomPhase.Playing || _room.Phase == RoomPhase.Interrupted))
                 {
                     bool cut = _myIp != null && !_adapters.Exists(delegate(AdapterInfo a) { return a.Ip == _myIp; });      // the network of the room is gone on this PC
                     List<string> names = new List<string>();
-                    foreach (Member m in LinkRules.Trouble(_room, _myId, _links == null ? null : _linkReport, stands, cut)) names.Add(m.Id == _myId ? me : CoreUtil.GameName(CoreUtil.Name(m)));
+                    List<Member> who = LinkRules.Trouble(_room, _myId, _links == null ? null : _linkReport, stands, cut, jerks); if (stood < JerkMs) JerkNote(now, who);
+                    foreach (Member m in who) names.Add(m.Id == _myId ? me : CoreUtil.GameName(CoreUtil.Name(m)));
                     if (names.Count > 0) say = string.Join(", ", names.ToArray());
                 }
             }

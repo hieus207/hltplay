@@ -375,7 +375,8 @@ static partial class CoreTest
             m8.Players[2].Id = "0123456789abcdef0123456789abcd\"}"; Check(!StatsRules.Valid(m8), "a code that is none");
             m8.Players[2].Id = codes[0];
             string j = StatsRules.ForSite(m8, codes[0]);
-            Check(j != null && j.Contains("\\u00224\\u1ea1") && j.Contains("\"dur\":1200"), "record: " + j);
+            Check(j != null && j.Contains("\\u00224\\u1ea1") && j.Contains("\"dur\":1200") && j.Contains("\"lp\":") && !j.Contains("\"x\":"), "record: " + j);
+            m8.Players[0].Explored = 67; Check(StatsRules.ForSite(m8, codes[0]).Contains("\"x\":67"), "how much of the map was seen"); m8.Players[0].Explored = 0;
             m8.Players[3].Id = codes[1];
             Check(StatsRules.ForSite(m8, codes[0]).Substring(0, 40) == j.Substring(0, 40), "the same match has the same number on every PC");
             m8.Final = false; Check(StatsRules.ForSite(m8, codes[0]) == null, "a match that did not end is not sent");
@@ -756,8 +757,8 @@ static partial class CoreTest
     static int Main(string[] only)          // names of tests: only these
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-        DateTime t0 = DateTime.UtcNow;
-        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, CarryAlways, Diary, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang,
+        DateTime t0 = DateTime.UtcNow; string standin = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-standin"); System.IO.Directory.CreateDirectory(standin); System.IO.File.Delete(System.IO.Path.Combine(standin, "net-log.txt"));     // the diary of the last run
+        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, CarryAlways, CarryInMatch, Diary, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang,
             LostAndBack, LostTooLong, GamesLoseEachOther, PauseAndLeaveCancelNothing, PlayOnStopsTheCountdown, HostLostTooLong, CutOffPc, CancelWithoutSave, LagLine, EndFromOwnGame };
         foreach (Action test in all)
         {

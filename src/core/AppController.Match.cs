@@ -413,7 +413,11 @@ namespace DeCheLan
             GameStatus old = _game;
             _game = g;
             if (g.WorldTimeMs != old.WorldTimeMs) _clockMoved = _clock.UtcNow;
-            if (g.WorldTimeMs != old.WorldTimeMs || g.Phase != GamePhase.Playing || old.Phase != GamePhase.Playing) _standFrom = _clock.UtcNow;
+            if (g.WorldTimeMs != old.WorldTimeMs || g.Phase != GamePhase.Playing || old.Phase != GamePhase.Playing)
+            {
+                if (g.WorldTimeMs != old.WorldTimeMs && g.Phase == GamePhase.Playing && old.Phase == GamePhase.Playing) Jerked(_clock.UtcNow, old.WorldTimeMs);
+                _standFrom = _clock.UtcNow;
+            }
             bool phaseChanged = old.Phase != g.Phase;
             if (phaseChanged) _log.Write("game: " + old.Phase + " -> " + g.Phase + " t=" + g.WorldTimeMs + (g.Error == null ? "" : " error=" + g.Error));
             OnStats(old.Phase, g.Phase);
