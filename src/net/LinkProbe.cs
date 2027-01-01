@@ -7,7 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan.Net
+namespace HLTPlay.Net
 {
     internal sealed class LinkProbe : ILinkProbe
     {

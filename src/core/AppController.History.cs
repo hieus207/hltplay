@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed partial class AppController : IAppHistory
     {
@@ -158,7 +158,7 @@ namespace DeCheLan
 
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;       // TLS 1.2
             HttpWebRequest q = (HttpWebRequest)WebRequest.Create(to.GetLeftPart(UriPartial.Query));
-            q.Method = "POST"; q.ContentType = "application/json"; q.Timeout = 15000; q.ReadWriteTimeout = 15000; q.AllowAutoRedirect = false; q.UserAgent = "DeCheLAN";
+            q.Method = "POST"; q.ContentType = "application/json"; q.Timeout = 15000; q.ReadWriteTimeout = 15000; q.AllowAutoRedirect = false; q.UserAgent = "HLTPlay";
             HttpWebResponse r;
             try
             {

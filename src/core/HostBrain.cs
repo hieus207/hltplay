@@ -24,7 +24,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed class HostMsg { public string To; public string Kind; public string Body; }
     public sealed class HostNotice { public string Text; public CheckLevel Level; }

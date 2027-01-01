@@ -1,7 +1,7 @@
 // GameHelp.cs : which help is offered when the game does not open or comes up slowly. No windows, no files: tests/core checks it.
 using System;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class GameHelp
     {

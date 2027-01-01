@@ -14,7 +14,7 @@ using System.Reflection;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class SetupFwRule
     {

@@ -106,6 +106,7 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Border Grid.Row="0" Grid.ColumnSpan="2" Height="1" Background="{DynamicResource Line}" Margin="0,8,0,8"/>
         <TextBlock Style="{DynamicResource H3}" Grid.Row="1" Text="Màn hình game" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0"/>
@@ -128,8 +129,22 @@
           <RadioButton x:Name="CarryAsk" GroupName="carry" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Hỏi tôi trước" ToolTip="Hai người trong phòng nối với nhau yếu thì client hỏi bạn trước khi cho đi qua máy bạn."/>
           <RadioButton x:Name="CarryAuto" GroupName="carry" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Luôn đồng ý" ToolTip="Hai người trong phòng nối với nhau yếu thì tự đi qua máy bạn, không hỏi nữa. Tốn rất ít mạng."/>
         </UniformGrid>
-        <TextBlock x:Name="LookLabel" Style="{DynamicResource H3}" Grid.Row="5" Text="Giao diện Noel" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0" ToolTip="Tự bật từ 1/12 đến 6/1. Đang chơi game thì tuyết đứng yên, không tốn máy."/>
-        <UniformGrid x:Name="LookBox" Grid.Row="5" Grid.Column="1" Rows="1" Margin="0,4,-6,4">
+        <TextBlock x:Name="SixLabel" Style="{DynamicResource H3}" Grid.Row="5" Text="IPv6" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0" ToolTip="Hai máy cùng có IPv6 thì dễ nối thẳng với nhau hơn, kể cả khi modem không cho nối thẳng theo cách thường. Không đụng tới modem."/>
+        <StackPanel x:Name="SixBox" Grid.Row="5" Grid.Column="1" Margin="0,4,-6,4">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="2.6*"/>
+              <ColumnDefinition Width="1.4*"/>
+            </Grid.ColumnDefinitions>
+            <RadioButton x:Name="SixOn" GroupName="six" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Bật" ToolTip="Bật IPv6 của card mạng và để nguyên, kể cả khi đã tắt HLTPlay."/>
+            <RadioButton x:Name="SixRun" Grid.Column="1" GroupName="six" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Chỉ bật khi chạy HLTPlay" ToolTip="Mở HLTPlay thì bật, tắt HLTPlay thì trả lại như cũ."/>
+            <RadioButton x:Name="SixOff" Grid.Column="2" GroupName="six" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Không bật" ToolTip="Giữ nguyên như Windows đang để, không hỏi nữa. Hai người không nối thẳng được thì nối nhờ qua bạn bè như trước."/>
+          </Grid>
+          <TextBlock x:Name="SixNote" Style="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,3,6,0" Visibility="Collapsed"/>
+        </StackPanel>
+        <TextBlock x:Name="LookLabel" Style="{DynamicResource H3}" Grid.Row="6" Text="Giao diện Noel" VerticalAlignment="Top" TextWrapping="Wrap" Margin="0,11,8,0" ToolTip="Tự bật từ 1/12 đến 6/1. Đang chơi game thì tuyết đứng yên, không tốn máy."/>
+        <UniformGrid x:Name="LookBox" Grid.Row="6" Grid.Column="1" Rows="1" Margin="0,4,-6,4">
           <RadioButton x:Name="LookNoel" GroupName="look" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Tuyết và đèn" ToolTip="Tự bật từ 1/12 đến 6/1. Đang chơi game thì tuyết đứng yên, không tốn máy."/>
           <RadioButton x:Name="LookPlain" GroupName="look" Style="{DynamicResource Seg}" Height="30" Padding="4,0" FontSize="12.5" Margin="0,0,6,0" Content="Như ngày thường" ToolTip="Không tuyết, không đèn, màu như mọi khi."/>
         </UniformGrid>

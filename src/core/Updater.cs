@@ -1,4 +1,4 @@
-// Updater.cs : asks https://hieulaptop.host/aoe/version.json for a newer DeCheLAN.exe and replaces the running one.
+// Updater.cs : asks https://hieulaptop.host/aoe/version.json for a newer HLTPlay.exe and replaces the running one.
 // The answer is signed (RSA 3072, SHA-256) with a key that only the publisher's PC has; the public half is below. So whoever
 // controls the web server or the line still cannot make the clients run a foreign program, and an old answer cannot take them back.
 // tools\release.ps1 is the other half.
@@ -12,7 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed class UpdateInfo { public string Version, Url, Sha256, Notes; public long Size; }
 
@@ -86,7 +86,7 @@ namespace DeCheLan
         {
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;       // TLS 1.2
             HttpWebRequest q = (HttpWebRequest)WebRequest.Create(url);
-            q.Timeout = 12000; q.ReadWriteTimeout = 20000; q.AllowAutoRedirect = false; q.UserAgent = "DeCheLAN/" + Own;
+            q.Timeout = 12000; q.ReadWriteTimeout = 20000; q.AllowAutoRedirect = false; q.UserAgent = "HLTPlay/" + Own;
             q.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
             HttpWebResponse r = (HttpWebResponse)q.GetResponse();
             if (r.StatusCode != HttpStatusCode.OK) { r.Close(); throw new WebException("answer " + (int)r.StatusCode); }

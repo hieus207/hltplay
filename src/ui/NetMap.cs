@@ -7,7 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class NetMap
     {

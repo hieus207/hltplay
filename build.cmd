@@ -1,5 +1,5 @@
 @echo off
-rem build.cmd : compiles all of src\ into build\DeCheLAN.exe (x86, window program, icon, manifest, resources embedded).
+rem build.cmd : compiles all of src\ into build\HLTPlay.exe (x86, window program, icon, manifest, resources embedded).
 rem Works from any current folder. Exit code 0 = built, anything else = failed (the old exe is removed first, so no stale exe stays).
 rem
 rem   build.cmd                  the normal build
@@ -16,12 +16,12 @@ set "CSC=%FW%\csc.exe"
 if not exist "%CSC%" ( echo [build] FAILED: %CSC% not found. .NET Framework 4 is needed. & exit /b 1 )
 if not exist src\Contracts.cs ( echo [build] FAILED: src\Contracts.cs not found in %CD% & exit /b 1 )
 if not exist build mkdir build
-set "OUT=build\DeCheLAN.exe"
-rem DCL_RELEASE = 1 leaves out what only tests use (--headless, --shots, --desktop, the made-up data of the pictures)
-rem DCL_OUT = another file name, for a test build while the normal exe is open
-if defined DCL_OUT set "OUT=%DCL_OUT%"
-set "RSP=build\DeCheLAN.rsp"
-set "LIST=build\DeCheLAN.files"
+set "OUT=build\HLTPlay.exe"
+rem HLT_RELEASE = 1 leaves out what only tests use (--headless, --shots, --desktop, the made-up data of the pictures)
+rem HLT_OUT = another file name, for a test build while the normal exe is open
+if defined HLT_OUT set "OUT=%HLT_OUT%"
+set "RSP=build\HLTPlay.rsp"
+set "LIST=build\HLTPlay.files"
 
 set "SKIP="
 if /i not "%~1"=="skip" goto args_done
@@ -71,8 +71,8 @@ if defined STAND (
 rem ---- compiler options
 >"%RSP%" echo /nologo /target:winexe /platform:x86 /optimize+ /debug:pdbonly /codepage:65001 /utf8output /warn:3 /nowarn:1591
 >>"%RSP%" echo /out:%OUT%
-if defined DCL_RELEASE >>"%RSP%" echo /define:RELEASE
->>"%RSP%" echo /main:DeCheLan.Program
+if defined HLT_RELEASE >>"%RSP%" echo /define:RELEASE
+>>"%RSP%" echo /main:HLTPlay.Program
 >>"%RSP%" echo /win32manifest:src\core\app.manifest
 if exist src\ui\app.ico (
   >>"%RSP%" echo /win32icon:src\ui\app.ico

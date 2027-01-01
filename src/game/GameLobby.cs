@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DeCheLan.GameCtl
+namespace HLTPlay.GameCtl
 {
     public static class GameLobby
     {

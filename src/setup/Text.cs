@@ -1,10 +1,10 @@
 // Text.cs : small text helpers shared by all parts (part: setup).
-// C# 5 only. Note: this class is called Text inside namespace DeCheLan, so write System.Text.StringBuilder in full here.
+// C# 5 only. Note: this class is called Text inside namespace HLTPlay, so write System.Text.StringBuilder in full here.
 using System;
 using System.Globalization;
 using System.Security.Cryptography;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class Text
     {

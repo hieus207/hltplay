@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 
-namespace DeCheLan.Net
+namespace HLTPlay.Net
 {
     internal sealed class WPerson
     {

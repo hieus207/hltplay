@@ -1,6 +1,7 @@
 // PathHost.cs : the path service, runs as SYSTEM and is therefore kept small. It takes two kinds of order over a local pipe. The whole wanted state:
 //     want 1 f=<0|1> <ip>=<ip> <ip>=<ip> ...      destination = next hop, all of them addresses of the group network (29.x.x.x), at most 8
 //     quiet 1 <network id>  /  addr 1 <network id>      before joining, and to give the group's card its address (GroupCard.cs)
+//     ip6 1 <0|1>      the tick "IPv6" of the card that leads to the router (Ip6.cs); this one stays when the client goes
 // and changes only the group's network adapter: single-address ways, and whether the adapter passes traffic on. Nothing is stored for good:
 // when the client is silent for 15 s or its pipe closes, everything is put back and the service ends.
 using System;
@@ -18,7 +19,7 @@ using System.ServiceProcess;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class PathHost : ServiceBase
     {
@@ -87,6 +88,8 @@ namespace DeCheLan
                 for (int i = 0; i < n; i++)
                 {
                     if (b[i] != '\n') { if (line.Length > MaxLine) return; line.Append((char)b[i]); continue; }
+                    string six = Ip6.Order(line.ToString(), ways.Dir, ways.Log);
+                    if (six != null) { line.Length = 0; byte[] x = Encoding.ASCII.GetBytes(six + "\n"); p.Write(x, 0, x.Length); continue; }
                     bool quiet; string id = GroupCard.Read(line.ToString(), out quiet);
                     if (id != null) { line.Length = 0; byte[] g = Encoding.ASCII.GetBytes(GroupCard.Order(id, quiet, ways.Log) + "\n"); p.Write(g, 0, g.Length); continue; }
                     bool forward; Dictionary<string, string> r = Read(line.ToString(), out forward); line.Length = 0;
@@ -108,7 +111,7 @@ namespace DeCheLan
 
         readonly Dictionary<string, Row> _set = new Dictionary<string, Row>(); readonly Dictionary<string, string> _hop = new Dictionary<string, string>();
         bool _forward, _redirects; uint _if; string _dir;
-        string Dir { get { return _dir ?? (_dir = Path.GetDirectoryName(System.Reflection.Assembly.GetEntryAssembly().Location)); } }
+        internal string Dir { get { return _dir ?? (_dir = Path.GetDirectoryName(System.Reflection.Assembly.GetEntryAssembly().Location)); } }
         string StateFile { get { return Path.Combine(Dir, "path-state.txt"); } }
 
         public void Log(string s)

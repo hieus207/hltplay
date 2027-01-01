@@ -1,5 +1,5 @@
 // SetupService.cs : finds and inspects the game, checks the machine, and repairs what needs admin rights.
-// Nothing here changes the machine except RunElevatedSetup, which is the body of "DeCheLAN.exe --setup <dir>".
+// Nothing here changes the machine except RunElevatedSetup, which is the body of "HLTPlay.exe --setup <dir>".
 // The admin work is first built as a list of steps (SetupPlan.Build) so that the exact commands can be read and tested as text.
 // C# 5 only.
 using System;
@@ -12,7 +12,7 @@ using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class SetupStep
     {

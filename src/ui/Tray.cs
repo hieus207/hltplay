@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using WF = System.Windows.Forms;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class Tray : IDisposable
     {

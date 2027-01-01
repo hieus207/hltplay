@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DeCheLan.Net
+namespace HLTPlay.Net
 {
     internal static class NetState
     {

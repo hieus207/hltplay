@@ -17,7 +17,7 @@ using System.ServiceProcess;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static class GroupCard
     {

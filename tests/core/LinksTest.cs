@@ -1,7 +1,7 @@
 // LinksTest.cs : pairs of players, the detour over a third one and all its questions, with a net made of numbers.
 using System;
 using System.Collections.Generic;
-using DeCheLan;
+using HLTPlay;
 
 /// <summary>The net between the fake PCs: ms and loss of every pair, and what a detour makes of it.</summary>
 sealed class FakeWays
@@ -49,6 +49,10 @@ sealed class FakePath : IPathService
     public string InstallWithAdmin() { Asked++; if (SayNo) return "không"; Has = true; Aged = false; return null; }
     public void Want(Dictionary<string, string> routes, bool forward) { Routes = new Dictionary<string, string>(routes); Forward = forward; }
     public bool Forwarding { get { return Forward; } }
+    public Ip6State Six = new Ip6State(); public bool SixReady = true; public string SixNo; public List<string> SixOrders = new List<string>();
+    public Ip6State Ip6Look() { return Six; }
+    public bool Ip6Ready { get { return Has && SixReady; } }
+    public string Ip6(bool on) { SixOrders.Add(on ? "on" : "off"); if (SixNo != null) return SixNo; if (Six.Card != null) { Six.Bound = on; if (!on) Six.Global = false; } return null; }
     public void Dispose() { Routes.Clear(); Forward = false; }
 }
 

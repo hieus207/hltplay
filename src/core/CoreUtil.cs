@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class CoreUtil
     {

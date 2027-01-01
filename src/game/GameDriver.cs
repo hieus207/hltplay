@@ -8,9 +8,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
-using DeCheLan.GameCtl;
+using HLTPlay.GameCtl;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed class GameDriver : IGameDriver, IGameStats
     {
@@ -256,7 +256,7 @@ namespace DeCheLan
             {
                 _own = O.OwnDdraw && !O.Variant.HasCncDdraw && _d._ddraw != null;
 #if !RELEASE
-                if (_d._ddraw != null && !O.Variant.HasCncDdraw && Environment.GetEnvironmentVariable("DCL_OWNDDRAW") == O.PlayerName) _own = true;
+                if (_d._ddraw != null && !O.Variant.HasCncDdraw && Environment.GetEnvironmentVariable("HLT_OWNDDRAW") == O.PlayerName) _own = true;
 #endif
                 DisplayMode[] ways = O.Display == DisplayMode.Full ? new DisplayMode[] { DisplayMode.Full, DisplayMode.Borderless, DisplayMode.Window }
                                    : O.Display == DisplayMode.Borderless ? new DisplayMode[] { DisplayMode.Borderless, DisplayMode.Window } : new DisplayMode[] { DisplayMode.Window };
@@ -426,7 +426,7 @@ namespace DeCheLan
                         _shortWait = width > 0 && width == GameNative.GetSystemMetrics(0) && GameRules.HeightOf(width) == GameNative.GetSystemMetrics(1);
                     }
                     _direct = 0;
-                    if (!_d._walk && Environment.GetEnvironmentVariable("DCL_WALK") == null && Same(GameLobby.At, GameLobby.Bytes))
+                    if (!_d._walk && Environment.GetEnvironmentVariable("HLT_WALK") == null && Same(GameLobby.At, GameLobby.Bytes))
                     {
                         uint at = _p.Alloc(GameLobby.Size);
                         _p.Write(at, GameLobby.Block(at, (uint)(int)GameNative.GetProcAddress(GameNative.GetModuleHandleA("kernel32"), "Sleep"),

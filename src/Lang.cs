@@ -11,7 +11,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class Lang
     {

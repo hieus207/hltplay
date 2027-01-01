@@ -7,7 +7,7 @@ using System.Net;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal enum ZtFault { None, NoAnswer, Refused, Bad }          // Refused = the key is wrong
 

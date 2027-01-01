@@ -9,7 +9,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class MainView
     {
@@ -427,10 +427,22 @@ namespace DeCheLan
             }
             else _pickSaid = null;
             RoomInvite inv = s.Page == Page.Home ? s.InviteAsk : null;
-            string want = q != null ? q.Key + "|ask" : inv != null ? "inv|" + inv.Key : s.HelpAsk != null ? "help|" + s.HelpAsk.Key : null;
+            bool six = s.Page == Page.Room && s.Ip6Ask != null && q == null && inv == null && s.HelpAsk == null;
+            string want = q != null ? q.Key + "|ask" : inv != null ? "inv|" + inv.Key : s.HelpAsk != null ? "help|" + s.HelpAsk.Key : six ? "ip6|ask" : null;
             if (want != _linkAnswered) _linkAnswered = null;
             if (_linkOpen != null && want != _linkOpen) { _confirmNoAction = null; CloseConfirm(false); }                     // settled without this answer
             if (want == null || _linkOpen != null || _linkAnswered != null || AskOpen || !string.IsNullOrEmpty(s.Busy)) return;
+            if (six)        // three answers, each of them is remembered; "Để sau" asks again after the next start
+            {
+                Ask("Bật IPv6 để dễ nối thẳng với bạn bè?", "Máy này đang tắt IPv6 trong Windows. Bật lên có thể giúp nối thẳng với " + s.Ip6Ask + " thay vì phải nối nhờ. Không đụng tới modem.", "Bật", "Để sau", null);
+                Ui.Show(_confirmYes, false);
+                StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, -6) };
+                row.Children.Add(SixButton(app, "Bật", 1, "Btn", "Bật IPv6 và để nguyên, kể cả khi đã tắt HLTPlay."));
+                row.Children.Add(SixButton(app, "Chỉ bật khi chạy HLTPlay", 2, "BtnPrimary", "Mở HLTPlay thì bật, tắt HLTPlay thì trả lại như cũ."));
+                row.Children.Add(SixButton(app, "Không bật", 3, "Btn", "Giữ nguyên, tiếp tục nối nhờ. Không hỏi lại nữa."));
+                _confirmChoices.Children.Add(row);
+                _confirmNoAction = delegate { app.SetIp6(0); }; _linkOpen = want; LinkQuestions++; return;
+            }
             if (q == null && inv == null)
             {
                 IAppHelp hp = App as IAppHelp; HelpAsk h = s.HelpAsk; if (hp == null) return;
@@ -455,6 +467,14 @@ namespace DeCheLan
             _confirmChoices.Children.Add(always);
             _confirmYes.SetResourceReference(FrameworkElement.StyleProperty, "BtnPrimary"); _linkOpen = want; LinkQuestions++;
             _confirmNoAction = delegate { app.AnswerDetour(q.Key, false); };
+        }
+
+        Button SixButton(IAppLinks app, string text, int mode, string style, string tip)
+        {
+            Button b = new Button { Content = Lang.T(text), Height = 36, MinWidth = 72, Margin = new Thickness(8, 0, 0, 0), ToolTip = Lang.T(tip) };
+            b.SetResourceReference(FrameworkElement.StyleProperty, style);
+            b.Click += delegate { _confirmAction = delegate { app.SetIp6(mode); }; CloseConfirm(true); };
+            return b;
         }
 
         void CloseConfirm(bool yes)

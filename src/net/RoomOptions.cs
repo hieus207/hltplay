@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed class RoomOptions
     {

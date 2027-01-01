@@ -1,6 +1,6 @@
 // VirtualLan against a small fake of the ZeroTier control interface. Installs nothing, joins nothing.
 using System; using System.Collections.Generic; using System.IO; using System.Net; using System.Net.Sockets; using System.Text; using System.Threading;
-namespace DeCheLan {
+namespace HLTPlay {
 class FakeZt {
   public readonly int Port; public string Key = "secretkey1"; public List<string> Nets = new List<string>(), Calls = new List<string>();
   public bool Udp = true; public string Seen = "\"5.6.7.8/9993\",\"5.6.7.8/20000\""; public bool Down, Online = true, GiveIp = true, Garbage; public string Status = "OK"; public int Delay, JoinDelay; public bool NoAdapter; public HashSet<string> Free = new HashSet<string>(); readonly TcpListener _l;

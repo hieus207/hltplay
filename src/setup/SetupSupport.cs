@@ -9,7 +9,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     /// <summary>
     /// Log of the setup part. No file is written until SetFile was called (SaveStore does that with the profile folder

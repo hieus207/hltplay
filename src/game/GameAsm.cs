@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DeCheLan.GameCtl
+namespace HLTPlay.GameCtl
 {
     public sealed class GameAsm
     {

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     /// <summary>One member's report, MemberStatus.Links: "1;port;path;forward;auto;net|id,ms,loss,way|...". Clients before 0.3.15 neither send nor read what comes after "forward".</summary>
     public sealed class LinkReport
@@ -12,14 +12,17 @@ namespace DeCheLan
         public int Port; public bool Path, Forward, Auto;     // Path = the service is installed; Auto = carries others without asking
         public string Net = "";                         // signs of that network, letters of Signs; "" = not known
         /// <summary>k looked at, b UDP blocked, w WARP, v another VPN, c shared address of the provider, r router behind another one, h router with a new port for every partner,
-        /// n router does not answer to UPnP, u it does, p it has a public address, 6 has IPv6.</summary>
-        public const string Signs = "kbwvcrhnup6";
+        /// n router does not answer to UPnP, u it does, p it has a public address, 6 has IPv6 (ZeroTier is seen with it from outside),
+        /// o the card has IPv6 switched off in Windows (the client can switch it on), x it is on but the router hands out none.</summary>
+        public const string Signs = "kbwvcrhnup6ox";
+        public readonly HashSet<string> Free = new HashSet<string>();     // those ZeroTier has a direct way to although a detour carries the traffic now. Clients before 0.3.18 neither send nor read it
         public readonly Dictionary<string, LinkLine> Lines = new Dictionary<string, LinkLine>();
         public sealed class LinkLine { public int Ms, Loss; public char Way; }     // d direct, r over a server of ZeroTier, v detour over a member, ? not known
 
         public string Write()
         {
             StringBuilder b = new StringBuilder("1;" + Port + ";" + (Path ? 1 : 0) + ";" + (Forward ? 1 : 0) + ";" + (Auto ? 1 : 0) + ";" + Net);
+            if (Free.Count > 0) { List<string> f = new List<string>(Free); f.Sort(StringComparer.Ordinal); b.Append(';').Append(string.Join(".", f.ToArray())); }
             List<string> ids = new List<string>(Lines.Keys); ids.Sort(StringComparer.Ordinal);
             foreach (string id in ids) b.Append('|').Append(id).Append(',').Append(Lines[id].Ms).Append(',').Append(Lines[id].Loss).Append(',').Append(Lines[id].Way);
             return b.ToString();
@@ -33,6 +36,7 @@ namespace DeCheLan
             if (h.Length < 4 || h[0] != "1" || !int.TryParse(h[1], out r.Port) || r.Port < 0 || r.Port > 65535) return null;
             r.Path = h[2] == "1"; r.Forward = h[3] == "1"; r.Auto = h.Length > 4 && h[4] == "1";
             if (h.Length > 5) foreach (char c in Signs) if (h[5].IndexOf(c) >= 0) r.Net += c;
+            if (h.Length > 6) foreach (string f in h[6].Split('.')) if (f.Length == 8 && r.Free.Count < 8) r.Free.Add(f);
             for (int i = 1; i < p.Length && i <= 8; i++)
             {
                 string[] f = p[i].Split(','); LinkLine l = new LinkLine();
@@ -44,7 +48,7 @@ namespace DeCheLan
         }
     }
 
-    public sealed class LinkPair { public Member A, B; public int Ms, Loss; public char Way; }
+    public sealed class LinkPair { public Member A, B; public int Ms, Loss; public char Way; public bool Free; }     // Free: both ends say that ZeroTier has a direct way of its own under the detour
 
     /// <summary>One pair and what is decided about it, RoomState.Via: "A>C>B:state,...". Everybody sees it, so a new room host goes on with it.</summary>
     public sealed class Detour
@@ -112,6 +116,7 @@ namespace DeCheLan
         public const int ProveMs = 20000;               // so long a detour may take to become good
         public const int GoneMs = 5000;                 // running match: the one in the middle is away so long before somebody else takes over
         public const int AgainMs = 60000;               // running match: a detour that went bad is tried once more after this
+        public const int FreeMs = 10000;                // waiting room: both ends have had a direct way of their own for so long, then a detour that replaced a server ends
 
         public static string Short(string id) { return id == null || id.Length < 8 ? null : id.Substring(0, 8); }
 
@@ -140,6 +145,7 @@ namespace DeCheLan
                     LinkPair p = new LinkPair { A = room.Members[i], B = room.Members[j] };
                     p.Ms = x.Ms < 0 || y.Ms < 0 ? -1 : Math.Max(x.Ms, y.Ms); p.Loss = p.Ms < 0 ? 100 : Math.Max(x.Loss, y.Loss);
                     p.Way = x.Way == 'v' || y.Way == 'v' ? 'v' : x.Way == 'r' || y.Way == 'r' ? 'r' : x.Way == 'd' || y.Way == 'd' ? 'd' : '?';
+                    p.Free = r[i].Free.Contains(Short(room.Members[j].Id) ?? "") && r[j].Free.Contains(Short(room.Members[i].Id) ?? "");
                     l.Add(p);
                 }
             return l;
@@ -336,8 +342,22 @@ namespace DeCheLan
             {
                 bool x = Sign(p.A, "6"), y = Sign(p.B, "6"); string a = CoreUtil.Name(p.A), b = CoreUtil.Name(p.B);
                 if (x && y) l.Insert(1, "IPv6: cả hai máy đều có mà vẫn chưa nối thẳng được.");
-                else if (x || y) { l.Insert(1, "IPv6: " + (x ? a : b) + " có, " + (x ? b : a) + " không có."); l.Add("Thử: " + (x ? b : a) + " bật IPv6 trong trang quản lý modem."); }
-                else { l.Insert(1, "IPv6: cả hai máy đều không có."); l.Add("Thử: cả hai bật IPv6 trong trang quản lý modem."); }
+                else if (x || y)
+                {
+                    Member no = x ? p.B : p.A; string has = x ? a : b, n = x ? b : a;
+                    if (Sign(no, "o")) { l.Insert(1, "IPv6: " + has + " có, " + n + " đang tắt trong Windows."); l.Add("Thử: " + n + " chọn Bật ở dòng IPv6 trong Cài đặt."); }
+                    else if (Sign(no, "x")) l.Insert(1, "IPv6: " + has + " có, modem nhà " + n + " không cấp.");
+                    else { l.Insert(1, "IPv6: " + has + " có, " + n + " không có."); l.Add("Thử: " + n + " bật IPv6 trong trang quản lý modem."); }
+                }
+                else if (!Sign(p.A, "ox") && !Sign(p.B, "ox")) { l.Insert(1, "IPv6: cả hai máy đều không có."); l.Add("Thử: cả hai bật IPv6 trong trang quản lý modem."); }
+                else
+                    foreach (Member m in new[] { p.B, p.A })
+                    {
+                        string n = CoreUtil.Name(m);
+                        if (Sign(m, "o")) { l.Insert(1, "IPv6: " + n + " đang tắt trong Windows."); l.Add("Thử: " + n + " chọn Bật ở dòng IPv6 trong Cài đặt."); }
+                        else if (Sign(m, "x")) l.Insert(1, "IPv6: modem nhà " + n + " không cấp.");
+                        else l.Insert(1, "IPv6: " + n + " không có.");
+                    }
             }
             return string.Join("\n", l.ToArray());
         }
@@ -463,6 +483,9 @@ namespace DeCheLan
         readonly Dictionary<string, HashSet<string>> _tried = new Dictionary<string, HashSet<string>>();      // pair -> who was asked for it already, so that two who do not help are not asked in turns
 
         readonly Dictionary<string, DateTime> _gone = new Dictionary<string, DateTime>(), _rest = new Dictionary<string, DateTime>();      // running match: pair -> the one in the middle is away since / the detour was given up at
+        // a detour that was made because the pair went over a server ends in the waiting room once both ends have a direct way of their own (IPv6 came up, a router was opened).
+        // _relay: pairs whose detour replaced a server; _free: both have the direct way since; _freed: ended for that; _noFree: that direct way was no good, never again in this room
+        readonly HashSet<string> _relay = new HashSet<string>(), _freed = new HashSet<string>(), _noFree = new HashSet<string>(); readonly Dictionary<string, DateTime> _free = new Dictionary<string, DateTime>();
 
         static bool Same(Detour d, string a, string b) { return d.A == a && d.B == b; }
 
@@ -502,6 +525,7 @@ namespace DeCheLan
         {
             _since.Remove(d.Key); if (d.State != Detour.Agreed) return;
             LinkPair p = LinkRules.Find(LinkRules.Pairs(room), d.A, d.B); _before[d.A + d.B] = p != null && p.Way != 'v' && p.Ms >= 0 && p.Loss < LinkRules.BadLoss ? p.Ms : -1;
+            if (p != null && p.Way == 'r') _relay.Add(d.A + d.B); else if (p != null && p.Way == 'd') _relay.Remove(d.A + d.B);
         }
 
         public string Step(RoomState room, DateTime now, Action<string> log)
@@ -542,6 +566,16 @@ namespace DeCheLan
                     keep.Add(d); continue;
                 }
                 if (!rep[d.A].Path || !rep[d.B].Path || !rep[d.C].Path || !rep[d.C].Forward) { _since[d.Key] = now; keep.Add(d); continue; }       // still waits for the one "Yes" of Windows
+                if (p != null && p.Way == 'v' && p.Free && _relay.Contains(k) && !_noFree.Contains(k))
+                {
+                    DateTime f; if (!_free.TryGetValue(k, out f)) _free[k] = f = now;
+                    if ((now - f).TotalMilliseconds >= LinkRules.FreeMs)
+                    {
+                        log("links: " + d.Key + " ended, the two have a direct way of their own now");
+                        _free.Remove(k); _freed.Add(k); _since.Remove(d.Key); _badSince.Remove(k); continue;
+                    }
+                }
+                else _free.Remove(k);
                 int before; if (!_before.TryGetValue(k, out before)) before = -1;
                 if (p != null && p.Way == 'v' && p.Ms >= 0 && p.Loss < LinkRules.BadLoss && (before < 0 || p.Ms < before)) _since[d.Key] = now;
                 else if (age > LinkRules.ProveMs) { d.State = Detour.Useless; log("links: " + d.Key + " does not help" + (p == null ? "" : ": " + p.Ms + " ms, " + p.Loss + "% lost, before " + before)); }
@@ -555,6 +589,7 @@ namespace DeCheLan
                 if (LinkRules.Level(p) == 0 || (!waiting && p.Way != 'r' && LinkRules.Level(p) < 2)) { _badSince.Remove(k); continue; }      // running match: a direct way is only left when it is really bad
                 if (!_badSince.ContainsKey(k)) _badSince[k] = now;
                 if ((now - _badSince[k]).TotalMilliseconds < LinkRules.BadForMs || LinkRules.Lacks(p) != null) continue;     // nobody is asked for something that cannot work
+                if (_freed.Remove(k)) { _noFree.Add(k); log("links: the direct way of " + a + " and " + b + " is no good, they stay on a detour from now on"); }
                 if (!waiting)                                                   // nobody sees a question inside the game: only over somebody who always says yes
                 {
                     _tried.Remove(k); Detour o = Over(room, p, new Detour { A = a, B = b, C = "", State = Detour.Agreed }, now, log); if (o != null) keep.Add(o);

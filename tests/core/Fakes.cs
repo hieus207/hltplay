@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed class TestClock : IAppClock
     {
@@ -324,7 +324,7 @@ namespace DeCheLan
         public Settings Value = new Settings();
         public string _dir;
         public FakeSettingsStore() : this(null) { }
-        public FakeSettingsStore(string profileDir) { _dir = profileDir ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-standin"); }
+        public FakeSettingsStore(string profileDir) { _dir = profileDir ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HLTPlay-standin"); }
         public string ProfileDir { get { return _dir; } }
         public Settings Load() { return CoreUtil.Copy(Value); }
         public void Save(Settings settings) { Value = CoreUtil.Copy(settings); }
@@ -337,6 +337,7 @@ namespace DeCheLan
         public event Action Changed;
         public VlanState State { get { return Now; } }
         public void Set(VlanPhase phase, string ip) { Now = new VlanState { Phase = phase, Ip = ip, GroupCode = Now.GroupCode }; Action h = Changed; if (h != null) h(); }
+        public void Put(VlanState s) { Now = s; Action h = Changed; if (h != null) h(); }
         public void Refresh() { }
         public void Connect(string groupCode) { Calls.Add("connect " + groupCode); }
         public void Disconnect() { Calls.Add("disconnect"); }

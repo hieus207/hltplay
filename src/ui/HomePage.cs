@@ -10,7 +10,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class HomePage
     {

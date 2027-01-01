@@ -9,7 +9,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static class RouterProbe
     {
@@ -33,7 +33,10 @@ namespace DeCheLan
         }
 
         /// <summary>The adapter with a router in front of it, a real one: a VPN has no router that could be asked.</summary>
-        static bool Home(out IPAddress own, out IPAddress gate)
+        static bool Home(out IPAddress own, out IPAddress gate) { return Card(out own, out gate) != null; }
+
+        /// <summary>The same adapter itself; null = none.</summary>
+        internal static NetworkInterface Card(out IPAddress own, out IPAddress gate)
         {
             own = gate = null;
             foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces())
@@ -43,9 +46,9 @@ namespace DeCheLan
                 IPInterfaceProperties p = n.GetIPProperties(); IPAddress g = null, a = null;
                 foreach (GatewayIPAddressInformation x in p.GatewayAddresses) if (x.Address.AddressFamily == AddressFamily.InterNetwork && Kind(x.Address.ToString()) == 'r') g = x.Address;
                 foreach (UnicastIPAddressInformation x in p.UnicastAddresses) if (x.Address.AddressFamily == AddressFamily.InterNetwork) a = x.Address;
-                if (g != null && a != null) { own = a; gate = g; return true; }
+                if (g != null && a != null) { own = a; gate = g; return n; }
             }
-            return false;
+            return null;
         }
 
         /// <summary>The usual search in the local network; only the answer of the router itself counts. Returns the address of its description.</summary>

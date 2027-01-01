@@ -7,7 +7,7 @@ using System.IO.Compression;
 using System.Text;
 using Microsoft.Win32;
 
-namespace DeCheLan.GameCtl
+namespace HLTPlay.GameCtl
 {
     public sealed class GameLog
     {

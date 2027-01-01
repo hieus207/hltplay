@@ -14,7 +14,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class SetupPe
     {

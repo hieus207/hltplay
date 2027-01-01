@@ -8,8 +8,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32;
-using DeCheLan;
-using DeCheLan.GameCtl;
+using HLTPlay;
+using HLTPlay.GameCtl;
 
 static class GameTest
 {
@@ -144,8 +144,8 @@ static class GameTest
         Directory.CreateDirectory(work);
         GameLog log = new GameLog(Path.Combine(work, "test.log"));
         // registry: on a key of our own
-        string key = @"Software\DeCheLAN-test\Age of Empires\1.00", file = Path.Combine(work, "reg-backup.txt");
-        Registry.CurrentUser.DeleteSubKeyTree(@"Software\DeCheLAN-test", false);
+        string key = @"Software\HLTPlay-test\Age of Empires\1.00", file = Path.Combine(work, "reg-backup.txt");
+        Registry.CurrentUser.DeleteSubKeyTree(@"Software\HLTPlay-test", false);
         if (File.Exists(file)) File.Delete(file);
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(key))
         {
@@ -179,8 +179,8 @@ static class GameTest
         new GameRegistry(key, file, log).RestoreLeftover();
         using (RegistryKey k = Registry.CurrentUser.OpenSubKey(key))
             Check("registry: backup left over from a crash is restored at the next start", (int)k.GetValue("Screen Size") == 0x780 && !File.Exists(file));
-        Registry.CurrentUser.DeleteSubKeyTree(@"Software\DeCheLAN-test", false);
-        Check("registry: test key removed", Registry.CurrentUser.OpenSubKey(@"Software\DeCheLAN-test") == null);
+        Registry.CurrentUser.DeleteSubKeyTree(@"Software\HLTPlay-test", false);
+        Check("registry: test key removed", Registry.CurrentUser.OpenSubKey(@"Software\HLTPlay-test") == null);
 
         // ini
         string ini = GameFiles.DdrawIni("[ddraw]\nwindowed=false\nfullscreen=true\nrenderer=opengl\nborder=false\n\n[other]\nwindowed=false\n", DisplayMode.Window);

@@ -6,7 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace DeCheLan.GameCtl
+namespace HLTPlay.GameCtl
 {
     /// <summary>Addresses inside our block; M is where the block was allocated (anywhere).</summary>
     public sealed class GameLayout

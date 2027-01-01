@@ -6,7 +6,7 @@ def Z(p): return 'Z:' + p.replace('/', '\\')
 class C:
     def __init__(s, name, folder, port, extra=()):
         s.n, s.prof, s.st, s.sig = name, W + '/' + name, {}, None
-        s.p = subprocess.Popen(['wine', '/root/w/DeCheLAN-test.exe', '--headless', '--profile', Z(s.prof), '--tag', name, '--port', str(port), '--loopback-test'] + list(extra), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=E, cwd='/root/w')
+        s.p = subprocess.Popen(['wine', '/root/w/HLTPlay-test.exe', '--headless', '--profile', Z(s.prof), '--tag', name, '--port', str(port), '--loopback-test'] + list(extra), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=E, cwd='/root/w')
         threading.Thread(target=s.read, daemon=True).start()
         s.do('SetNickname', name); s.do('SetGameDir', folder); s.do('SetSaveDir', Z(s.prof) + '\\Luu tran'); s.do('SetDisplay', 'Window')
     def do(s, *a): s.p.stdin.write((' '.join(a) + '\n').encode()); s.p.stdin.flush()

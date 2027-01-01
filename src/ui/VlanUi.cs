@@ -3,7 +3,7 @@
 using System;
 using System.Globalization;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static class VlanUi
     {

@@ -52,7 +52,7 @@ Nothing has to be installed: the C# compiler that comes with Windows (.NET Frame
 build.cmd
 ```
 
-This makes `build\DeCheLAN.exe` (the old name of the program). To test the core without the game:
+This makes `build\HLTPlay.exe`. To test the core without the game:
 
 ```
 tests\core\run.cmd

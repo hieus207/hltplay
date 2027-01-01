@@ -8,7 +8,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static class GroupCode
     {

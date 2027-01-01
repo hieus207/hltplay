@@ -1,7 +1,7 @@
 // ContractsUpdate.cs : the client looks on its web page for a newer version of itself and replaces itself when the player says so.
 using System;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public enum UpdatePhase { Available, Downloading, Restarting, Failed }
 

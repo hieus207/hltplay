@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Path = System.Windows.Shapes.Path;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static class Ui
     {

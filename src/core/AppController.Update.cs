@@ -1,7 +1,7 @@
 // AppController.Update.cs : when to look for a newer client, and the walk of an update (Updater.cs does the work).
 using System;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed partial class AppController
     {

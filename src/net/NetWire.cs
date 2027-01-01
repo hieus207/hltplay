@@ -8,7 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace DeCheLan.Net
+namespace HLTPlay.Net
 {
     internal static class Wire
     {

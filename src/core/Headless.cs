@@ -16,7 +16,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class Headless
     {

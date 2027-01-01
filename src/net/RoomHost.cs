@@ -4,9 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Threading;
-using DeCheLan.Net;
+using HLTPlay.Net;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed partial class RoomService
     {

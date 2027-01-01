@@ -7,7 +7,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Principal;
 
-namespace DeCheLan.GameCtl
+namespace HLTPlay.GameCtl
 {
     public sealed class OwnDdraw : IDdrawFile
     {

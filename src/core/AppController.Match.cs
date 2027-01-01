@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed partial class AppController
     {

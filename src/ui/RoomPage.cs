@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using System.Windows.Shapes;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class RoomPage
     {
@@ -960,7 +960,7 @@ namespace DeCheLan
                 };
             }
 
-            const string DragKey = "DeCheLAN.member";
+            const string DragKey = "HLTPlay.member";
 
             void Move(string id, int seat)
             {

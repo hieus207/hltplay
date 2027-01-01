@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using DeCheLan;
+using HLTPlay;
 
 static partial class CoreTest
 {
@@ -44,7 +44,7 @@ static class Sentences
         if (o == null || depth > 7) return;
         string s = o as string; if (s != null) { All.Add(s); return; }
         System.Collections.IEnumerable l = o as System.Collections.IEnumerable; if (l != null) { foreach (object x in l) From(x, depth + 1); return; }
-        Type t = o.GetType(); if (t.IsPrimitive || t.IsEnum || t.Namespace != "DeCheLan") return;
+        Type t = o.GetType(); if (t.IsPrimitive || t.IsEnum || t.Namespace != "HLTPlay") return;
         FieldInfo[] f; if (!Fields.TryGetValue(t, out f)) Fields[t] = f = Array.FindAll(t.GetFields(BindingFlags.Public | BindingFlags.Instance), delegate(FieldInfo x) { return !x.FieldType.IsPrimitive && !x.FieldType.IsEnum && x.FieldType != typeof(DateTime); });
         foreach (FieldInfo x in f) From(x.GetValue(o), depth + 1);
     }
@@ -54,7 +54,7 @@ static class Sentences
 
     public static void InEnglish()
     {
-        Lang.Set("en"); int n = 0; string show = Environment.GetEnvironmentVariable("DCL_SENTENCES");
+        Lang.Set("en"); int n = 0; string show = Environment.GetEnvironmentVariable("HLT_SENTENCES");
         foreach (string s in All)
         {
             if (!Lang.Vietnamese(s) || Array.IndexOf(OfTheFakes, s) >= 0 || s.StartsWith("số ", StringComparison.Ordinal)) continue;

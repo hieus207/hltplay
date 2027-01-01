@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     /// <summary>Thread-safe line log with a size limit. Never throws.</summary>
     public sealed class AppLog

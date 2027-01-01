@@ -11,7 +11,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Path = System.Windows.Shapes.Path;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class SetupPage
     {
@@ -109,6 +109,7 @@ namespace DeCheLan
             Ui.Find<RadioButton>(Root, "LookNoel").Checked += delegate { Look(false); }; Ui.Find<RadioButton>(Root, "LookPlain").Checked += delegate { Look(true); };
             Ui.Find<RadioButton>(Root, "CarryAsk").Checked += delegate { Carry(false); };
             Ui.Find<RadioButton>(Root, "CarryAuto").Checked += delegate { Carry(true); };
+            Ui.Find<RadioButton>(Root, "SixOn").Checked += delegate { Six(1); }; Ui.Find<RadioButton>(Root, "SixRun").Checked += delegate { Six(2); }; Ui.Find<RadioButton>(Root, "SixOff").Checked += delegate { Six(3); };
             _recheck.Click += delegate { _view.Do("RecheckSetup", delegate { _app.RecheckSetup(); }); };
             _fix.Click += delegate { _view.Do("FixSetup", delegate { _app.FixSetup(); }); };
             _go.Click += delegate
@@ -123,6 +124,7 @@ namespace DeCheLan
         void CloseQuits(bool on) { IAppTray t = _app as IAppTray; if (!_updating && t != null) _view.Do("SetCloseQuits " + on, delegate { t.SetCloseQuits(on); }); }
 
         void Look(bool plain) { IAppLook l = _app as IAppLook; if (!_updating && l != null) _view.Do("SetPlainLook " + plain, delegate { l.SetPlainLook(plain); }); }
+        void Six(int mode) { IAppLinks l = _app as IAppLinks; if (!_updating && l != null) _view.Do("SetIp6 " + mode, delegate { l.SetIp6(mode); }); }
         void Carry(bool on) { IAppLinks l = _app as IAppLinks; if (!_updating && l != null) _view.Do("SetAutoCarry " + on, delegate { l.SetAutoCarry(on); }); }
 
         bool _asking, _otherDirs;
@@ -265,6 +267,10 @@ namespace DeCheLan
                 bool look = _app is IAppLook && Festive.Season(_view.Now()); Ui.Show(Ui.Find<FrameworkElement>(Root, "LookBox"), look); Ui.Show(Ui.Find<FrameworkElement>(Root, "LookLabel"), look);
                 Ui.Find<RadioButton>(Root, "LookNoel").IsChecked = !st.PlainLook; Ui.Find<RadioButton>(Root, "LookPlain").IsChecked = st.PlainLook;
                 Ui.Find<RadioButton>(Root, "CarryAsk").IsChecked = !st.AutoCarry; Ui.Find<RadioButton>(Root, "CarryAuto").IsChecked = st.AutoCarry;
+                // IPv6: nothing lit = not chosen yet, the question comes when it could help; a card that has it by itself leaves nothing to choose
+                Ui.Find<RadioButton>(Root, "SixOn").IsChecked = st.Ip6Mode == 1; Ui.Find<RadioButton>(Root, "SixRun").IsChecked = st.Ip6Mode == 2; Ui.Find<RadioButton>(Root, "SixOff").IsChecked = st.Ip6Mode == 3;
+                foreach (string n in new[] { "SixOn", "SixRun", "SixOff" }) Ui.Find<RadioButton>(Root, n).IsEnabled = !s.Ip6Fixed;
+                TextBlock note = Ui.Find<TextBlock>(Root, "SixNote"); note.Text = Lang.T(s.Ip6Note ?? ""); Ui.Show(note, !string.IsNullOrEmpty(s.Ip6Note));
                 _modeFull.IsChecked = st.Display == DisplayMode.Full;
                 _modeWindow.IsChecked = st.Display == DisplayMode.Window;
                 _modeBorderless.IsChecked = st.Display == DisplayMode.Borderless;

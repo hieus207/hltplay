@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     // ======================================================================== game versions
     public enum GameKind { Unknown, HD, R2R }          // HD = AoE HD 0.5 ; R2R = classic Rise of Rome 1.0 (XArena folder AOE1R, GPlay "R2R")
@@ -434,6 +434,9 @@ namespace DeCheLan
         public int SlowUps;                             // how often the game came up slowly since the last offer
         public bool UseDdraw;                           // the player let us install cnc-ddraw
         public bool AutoCarry;                          // two others with a weak way may go over this PC without asking the player each time
+        public int Ip6Mode;                             // IPv6 of the home card: 0 not chosen yet (asked when it could help), 1 on and stays on, 2 on only while the program runs, 3 never
+        public bool Ip6Ours;                            // it was off and we switched it on: only then it is ever switched off again
+        public string Ip6None;                          // "router|yyyy-MM-dd": this router handed out no IPv6 on that day, not tried again for a week
         public bool PlainLook;                          // no snow and lights around Christmas (ui/Festive.cs)
         public bool PathAsked;                          // Windows was asked once for the path service (IPathService); never again by itself
     }
@@ -480,6 +483,9 @@ namespace DeCheLan
         public RoomInvite InviteAsk;                    // somebody invites; null = nobody
         public HelpAsk HelpAsk;                         // an offer because the game does not open or is slow (IAppHelp); null = none
         public List<NetEvent> NetLog = new List<NetEvent>();     // the diary of the network map, oldest first
+        public string Ip6Ask;                           // the question about IPv6 is due: names of those this PC has no direct way to; null = no question
+        public string Ip6Note;                          // one line for the settings page about IPv6 here; null = nothing to say
+        public bool Ip6Fixed;                           // the card has IPv6 on by itself: nothing to choose
         public DetourAsk DetourAsk;                     // a question about a detour (LinkRules.AskFor); null = none
         public bool CanStart;                           // host: the start button works
         public string StartHint;                        // why it does not work yet / what will happen

@@ -11,7 +11,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     /// <summary>Walks a raw deflate stream to its end without keeping the output (only the first bytes), so that a
     /// file that was cut off while it was written is recognised for sure.</summary>

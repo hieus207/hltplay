@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.Win32;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static partial class VlanInstaller
     {

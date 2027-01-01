@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
-using DeCheLan;
+using HLTPlay;
 
 static class SetupTests
 {

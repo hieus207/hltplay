@@ -6,7 +6,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace DeCheLan.GameCtl
+namespace HLTPlay.GameCtl
 {
     /// <summary>The game process is gone (ended, crashed or killed).</summary>
     public sealed class GameGoneException : Exception { public GameGoneException() : base("game process is gone") { } }

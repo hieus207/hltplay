@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Text;
 using Microsoft.Win32;
 
-namespace DeCheLan.GameCtl
+namespace HLTPlay.GameCtl
 {
     public static class GameRules
     {

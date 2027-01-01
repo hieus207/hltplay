@@ -1,4 +1,4 @@
-// UiTest.cs : test program of the interface (not part of DeCheLAN.exe).
+// UiTest.cs : test program of the interface (not part of HLTPlay.exe).
 //   uitest shots <dir>     draw all scenes off-screen
 //   uitest icon <file>     write app.ico
 using System;
@@ -8,7 +8,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     static class UiTest
     {

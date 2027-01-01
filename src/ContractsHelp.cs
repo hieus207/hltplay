@@ -1,7 +1,7 @@
 // ContractsHelp.cs : help for a PC whose DirectDraw does not open the game, or that brings it up very slowly. Every step is a question first.
 using System;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed class HelpAsk { public string Key, Title, Text, Yes, No; }
 

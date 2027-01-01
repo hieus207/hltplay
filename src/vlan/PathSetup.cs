@@ -12,7 +12,7 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static class PathSetup
     {
@@ -36,6 +36,17 @@ namespace DeCheLan
             {
                 if (!Installed) return false;
                 try { FileVersionInfo v = FileVersionInfo.GetVersionInfo(Exe); return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) >= new Version(0, 3, 6); }
+                catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
+            }
+        }
+
+        /// <summary>The installed service knows the order "ip6" (Ip6.cs), since 0.3.18.</summary>
+        public static bool GivesIp6
+        {
+            get
+            {
+                if (!Installed) return false;
+                try { FileVersionInfo v = FileVersionInfo.GetVersionInfo(Exe); return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) >= new Version(0, 3, 18); }
                 catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
             }
         }
@@ -92,12 +103,33 @@ namespace DeCheLan
     {
         readonly Action<string> _log; readonly object _l = new object(); readonly AutoResetEvent _wake = new AutoResetEvent(false);
         string _want = PathHost.Nothing; volatile bool _end, _forwarding; Thread _t; string _said;
+        string _order, _orderAnswer; readonly ManualResetEvent _orderDone = new ManualResetEvent(false); readonly object _one = new object();
 
         public PathService(Action<string> log) { _log = log; }
         public bool Installed { get { return PathSetup.Installed; } }
         public bool Old { get { return PathSetup.Installed && !PathSetup.GivesAddress; } }
         public bool Fits(string ip) { return PathSetup.InGroup(ip); }
         public bool Forwarding { get { return _forwarding; } }
+        public Ip6State Ip6Look() { return HLTPlay.Ip6.Look(); }
+        public bool Ip6Ready { get { return PathSetup.GivesIp6; } }
+
+        /// <summary>Goes over the same talk as the ways: the service takes one client at a time.</summary>
+        public string Ip6(bool on)
+        {
+            if (!PathSetup.GivesIp6) return "old";
+            lock (_one)
+            {
+                lock (_l)
+                {
+                    if (_end) return "ended";
+                    _order = on ? HLTPlay.Ip6.OrderOn : HLTPlay.Ip6.OrderOff; _orderAnswer = null; _orderDone.Reset();
+                    if (_t == null) { _t = new Thread(Work) { IsBackground = true, Name = "path" }; _t.Start(); }
+                }
+                _wake.Set();
+                if (!_orderDone.WaitOne(20000)) { lock (_l) _order = null; return "no answer"; }
+                lock (_l) return _orderAnswer == HLTPlay.Ip6.Done ? null : _orderAnswer ?? "no answer";
+            }
+        }
 
         public string InstallWithAdmin()
         {
@@ -133,15 +165,21 @@ namespace DeCheLan
             {
                 try
                 {
-                    string w; lock (_l) w = _want;
-                    if (w == PathHost.Nothing) { _wake.WaitOne(2000); continue; }
+                    string w, ord; lock (_l) { w = _want; ord = _order; }
+                    if (w == PathHost.Nothing && ord == null) { _wake.WaitOne(2000); continue; }
                     using (var s = new ServiceController(PathSetup.Service)) if (s.Status == ServiceControllerStatus.Stopped) { s.Start(); s.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(10)); }
                     using (var p = new NamedPipeClientStream(".", PathSetup.Pipe, PipeDirection.InOut, PipeOptions.None, System.Security.Principal.TokenImpersonationLevel.Anonymous))
                     {
                         p.Connect(5000); var r = new StreamReader(p, Encoding.ASCII); var o = new StreamWriter(p, Encoding.ASCII) { AutoFlush = true, NewLine = "\n" };
                         while (!_end)
                         {
-                            lock (_l) w = _want;
+                            lock (_l) { w = _want; ord = _order; }
+                            if (ord != null)
+                            {
+                                o.WriteLine(ord); string x = r.ReadLine(); if (x == null) throw new IOException("the service ended the talk");
+                                lock (_l) { _orderAnswer = x; _order = null; }
+                                _orderDone.Set(); _log("path: " + ord + " -> " + x);
+                            }
                             o.WriteLine(w); string a = r.ReadLine(); if (a == null) throw new IOException("the service ended the talk");
                             lock (_l) if (w == _want) _forwarding = a.StartsWith("ok 1", StringComparison.Ordinal);
                             Say("service answers " + a);

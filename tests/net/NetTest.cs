@@ -4,8 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
-using DeCheLan;
-using DeCheLan.Net;
+using HLTPlay;
+using HLTPlay.Net;
 
 static class NetTest
 {

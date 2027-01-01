@@ -2,7 +2,7 @@
 // from the save; the line in the game that says whose connection holds the match up; the end of a match as the own game shows it.
 using System;
 using System.Collections.Generic;
-using DeCheLan;
+using HLTPlay;
 
 static partial class CoreTest
 {
@@ -52,7 +52,7 @@ static partial class CoreTest
         Console.WriteLine("cancel: a player is away for more than 30 seconds");
         Sim s = Room("An", "Binh", "Chi");
         Client a = s.Clients[0], b = s.Clients[1], c = s.Clients[2];
-        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-cancel-" + Guid.NewGuid().ToString("N"));
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HLTPlay-cancel-" + Guid.NewGuid().ToString("N"));
         for (int i = 0; i < 3; i++) s.Clients[i].Settings._dir = System.IO.Path.Combine(root, i.ToString());
         try
         {
@@ -298,7 +298,7 @@ static partial class CoreTest
     static void EndFromOwnGame()
     {
         Console.WriteLine("the end of a match is what the own game shows");
-        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-end-" + Guid.NewGuid().ToString("N")); int dirs = 0;
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HLTPlay-end-" + Guid.NewGuid().ToString("N")); int dirs = 0;
         try
         {
             // 1. a client up to 0.3.12 calls the match over because its player looked at the scores: who is in the match does not believe it

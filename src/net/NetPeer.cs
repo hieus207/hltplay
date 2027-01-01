@@ -7,7 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 
-namespace DeCheLan.Net
+namespace HLTPlay.Net
 {
     /// <summary>Something for the slow lane that produces its frames one by one.</summary>
     internal interface INetBulk

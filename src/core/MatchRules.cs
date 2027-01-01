@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public enum GapPolicy { Allow, Warn, Forbid }
 

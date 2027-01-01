@@ -15,7 +15,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using System.Windows.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class UiHost
     {
@@ -90,7 +90,7 @@ namespace DeCheLan
         {
             Directory.CreateDirectory(outDir);
             List<BitmapSource> groupShots = new List<BitmapSource>();
-            string only = Environment.GetEnvironmentVariable("DCL_SCENES");          // part of the name: only these
+            string only = Environment.GetEnvironmentVariable("HLT_SCENES");          // part of the name: only these
             foreach (string name in FakeApp.SceneNames)
             {
                 if (!string.IsNullOrEmpty(only) && name.IndexOf(only, StringComparison.Ordinal) < 0) continue;

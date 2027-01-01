@@ -11,7 +11,7 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace DeCheLan.Net
+namespace HLTPlay.Net
 {
     internal sealed class NetProtocolException : Exception
     {

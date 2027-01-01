@@ -1,4 +1,4 @@
-// Program.cs : the command line of DeCheLAN.exe.
+// Program.cs : the command line of HLTPlay.exe.
 //   (nothing)                 the window
 //   --setup <gameDir>         elevated step: DirectPlay + firewall rules; with --firewall-allow only the firewall rules, with --firewall-on the rules + the Windows firewall itself; no window
 //   --vlan-setup              elevated step: only the virtual LAN
@@ -6,7 +6,7 @@
 //   --shots <dir>             pictures of all scenes, off-screen
 //   --headless                no window; commands on stdin, state as JSON lines on stdout (Headless.cs)
 //   with any of them: --profile <dir>  --tag <text>  --desktop <name>  --port <n>  --loopback-test
-//   The published exe (build.cmd with DCL_RELEASE=1, symbol RELEASE) does not have --shots, --headless, --desktop and --loopback-test.
+//   The published exe (build.cmd with HLT_RELEASE=1, symbol RELEASE) does not have --shots, --headless, --desktop and --loopback-test.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,7 +16,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class Program
     {
@@ -45,6 +45,8 @@ namespace DeCheLan
                     else if (a == "--headless") mode = a.Substring(2);
                     else if (a == "--loopback-test") SetupService.LoopbackTest = true;
                     else if (a == "--desktop") desktop = Next(args, ref i);
+                    else if (a == "--ip6-look") { Console.WriteLine(Ip6.Look()); return 0; }
+                    else if (a == "--ip6-try") { string f = Next(args, ref i); return Ip6Try.Run(f, i + 1 < args.Length ? CoreUtil.ParseInt(Next(args, ref i), 60) : 60); }
 #endif
                     else if (a == "--firewall-on") _firewall = _firewallOn = true;
                     else if (a == "--firewall-allow") _firewall = true;
@@ -100,7 +102,7 @@ namespace DeCheLan
 #if !RELEASE
                     case "shots":
                         if (string.IsNullOrEmpty(modeArg)) { Console.Error.WriteLine("--shots cần tên thư mục"); return 2; }
-                        Lang.Set(Environment.GetEnvironmentVariable("DCL_LANG") ?? "vi");
+                        Lang.Set(Environment.GetEnvironmentVariable("HLT_LANG") ?? "vi");
                         UiHost.RenderScenes(modeArg);
                         return 0;
 #endif
@@ -223,7 +225,7 @@ namespace DeCheLan
                 IRoomService rooms = MakeRooms(Path.Combine(logDir, "net.log"), port, lastRoomIp, profileDir);
                 NetAdapters adapters = new NetAdapters();
                 // a profile of its own (tests) keeps everything together; normally the folder that does not roam
-                DeCheLan.GameCtl.OwnDdraw ddraw = new DeCheLan.GameCtl.OwnDdraw(profileDir.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), StringComparison.OrdinalIgnoreCase) ? DeCheLan.GameCtl.OwnDdraw.UserDir : Path.Combine(profileDir, "ddraw"), _log.Write);
+                HLTPlay.GameCtl.OwnDdraw ddraw = new HLTPlay.GameCtl.OwnDdraw(profileDir.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), StringComparison.OrdinalIgnoreCase) ? HLTPlay.GameCtl.OwnDdraw.UserDir : Path.Combine(profileDir, "ddraw"), _log.Write);
                 IGameDriver driver = new GameDriver(workDir, Path.Combine(logDir, "game.log"), ddraw);
                 ISaveStore saves = new SaveStore(profileDir, tag ?? "");
                 ISetupService setup = new SetupService();
@@ -233,7 +235,7 @@ namespace DeCheLan
 
                 AppController app = new AppController(rooms, adapters, driver, saves, setup, settings, opt, vlan);
                 app.UseDdraw(ddraw);
-                app.UseLinks(new DeCheLan.Net.LinkProbe(Path.Combine(logDir, "net.log")), vlan == null || headless ? null : new PathService(_log.Write));
+                app.UseLinks(new HLTPlay.Net.LinkProbe(Path.Combine(logDir, "net.log")), vlan == null || headless ? null : new PathService(_log.Write));
                 try
                 {
 #if !RELEASE

@@ -1,5 +1,5 @@
 // UpdateTest.cs : opens an old client on a hidden desktop, presses the button of the update banner, checks that the new one runs from the same file.
-// UpdateTest.exe <DeCheLAN.exe of the old version> <profile folder> <http://127.0.0.1:port/> <new version>
+// UpdateTest.exe <HLTPlay.exe of the old version> <profile folder> <http://127.0.0.1:port/> <new version>
 using System; using System.Diagnostics; using System.IO; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Automation;
 class T {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct SI { public int cb; public string r, desk, title; public int x, y, w, h, cx, cy, fill, flags; public short show, r2; public IntPtr r3, i, o, e; }

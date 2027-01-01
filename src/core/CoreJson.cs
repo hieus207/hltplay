@@ -7,7 +7,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public static class CoreJson
     {

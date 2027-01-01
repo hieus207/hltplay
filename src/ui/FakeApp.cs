@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal sealed class FakeApp : IApp, IAppVlan, IAppUpdate, IAppHistory, IAppLinks, IAppPeople, IAppTray, IAppLanguage, IAppLook, IAppHelp
     {
@@ -25,7 +25,7 @@ namespace DeCheLan
             "room-new-host", "room-new-guest", "room-load-host", "room-load-guest", "room-problems",
             "room-preparing", "room-lobby", "room-playing", "room-paused-load",
             "room-interrupted-host", "room-interrupted-guest", "room-leave-question",
-            "help-cnc", "help-xarena", "help-slow", "setup-ddraw", "setup-low", "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-why", "net-map-log", "net-map-4", "net-map-2", "net-map-1",
+            "help-cnc", "help-xarena", "help-slow", "setup-ddraw", "setup-low", "setup-ip6", "ip6-ask", "link-ask", "link-pick", "link-warn", "invite-ask", "room-invite", "net-map-8", "net-map-one", "net-map-pick", "net-map-via", "net-map-why", "net-map-log", "net-map-4", "net-map-2", "net-map-1",
             "stats-8", "stats-hover", "stats-2", "history", "history-empty",
             "noel-home-rooms", "noel-home-empty", "noel-invite-ask", "noel-room-new-host", "noel-room-invite", "noel-room-playing", "noel-room-load-host", "noel-room-interrupted-host", "noel-room-new-guest", "noel-room-preparing", "noel-room-paused-load", "noel-room-problems", "noel-room-leave-question", "noel-history-empty", "noel-setup-low", "noel-history"
         };
@@ -306,6 +306,8 @@ namespace DeCheLan
                     break;
                 case "setup-ddraw":
                     _s.Settings.UseDdraw = true; goto case "setup-ok";
+                case "setup-ip6":
+                    _s.Settings.Ip6Mode = 2; _s.Ip6Note = "IPv6 đã bật. Mạng nhóm cần 1 đến 2 phút mới dùng được nó."; goto case "setup-ok";
                 case "setup-low":
                 case "setup-ok":
                     if (name == "setup-low") _s.Settings.AutoCarry = true;
@@ -375,6 +377,9 @@ namespace DeCheLan
                         ClickText = "OpenInvite"; string[] more = { "Long", "Đức Anh", "Sơn", "Tuấn Kiệt", "Phúc", "Minh" };
                         for (int i = 0; i < more.Length; i++) _s.People.Add(new Person { Id = "q" + i, Nickname = more[i], State = PersonState.Free, Invite = i == 1 ? "lost" : null });
                     }
+                    break;
+                case "ip6-ask":
+                    r = NewRoom(5); InRoom(r, false); _s.Ip6Ask = r.Members[1].Nickname + ", " + r.Members[3].Nickname;
                     break;
                 case "link-ask":
                 case "link-pick":
@@ -600,6 +605,7 @@ namespace DeCheLan
         }
         public void Invite(string id) { Set(delegate(AppState s) { List<Person> l = CoreUtil.Copy(s.People); foreach (Person p in l) if (p.Id == id) p.Invite = "got"; s.People = l; }); }
         public void AnswerInvite(string key, bool yes) { Set(delegate(AppState s) { s.InviteAsk = null; }); }
+        public void SetIp6(int mode) { Set(delegate(AppState s) { s.Ip6Ask = null; if (mode < 1) return; Settings st = Same(s.Settings); st.Ip6Mode = mode; s.Settings = st; }); }
         public void SetAutoCarry(bool on) { Set(delegate(AppState s) { Settings st = Same(s.Settings); st.AutoCarry = on; s.Settings = st; }); }
         public void InstallPath() { Set(delegate(AppState s) { s.PathMissing = false; }); }
         public void AnswerHelp(string key, bool yes) { Set(delegate(AppState s) { s.HelpAsk = null; }); }

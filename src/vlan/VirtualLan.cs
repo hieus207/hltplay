@@ -9,7 +9,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     /// <summary>Where things are on this PC; tests replace the functions.</summary>
     public sealed class VlanPlaces

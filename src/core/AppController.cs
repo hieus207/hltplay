@@ -10,7 +10,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed partial class AppController : IApp, IAppVlan, IAppUpdate, IAppTray, IAppLanguage, IAppLook, IDisposable
     {
@@ -245,7 +245,7 @@ namespace DeCheLan
                 StartCheck c = MatchRules.Evaluate(_room, _myId);
                 s.CanStart = c.Can && _isHost;
                 s.StartHint = c.Hint;
-                if (_netLog != null) s.NetLog = _netLog.All; s.LinkWarn = _linkSaid; s.DetourAsk = _ask; s.HelpAsk = HelpNow();
+                if (_netLog != null) s.NetLog = _netLog.All; s.LinkWarn = _linkSaid; s.DetourAsk = _ask; s.Ip6Ask = _ip6Ask; s.Ip6Note = _ip6Note; s.Ip6Fixed = _ip6Fixed; s.HelpAsk = HelpNow();
                 if (_room.Phase == RoomPhase.Interrupted || (_room.Phase == RoomPhase.Waiting && _room.Plan != null))
                 {
                     MatchRules.ResumeChoice ch = MatchRules.ChooseResume(_room, _myId, _saves, _record);

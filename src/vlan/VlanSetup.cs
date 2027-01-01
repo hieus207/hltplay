@@ -14,7 +14,7 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     internal static partial class VlanInstaller
     {
@@ -132,7 +132,7 @@ namespace DeCheLan
             {
                 ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;       // TLS 1.2
                 var rq = (HttpWebRequest)WebRequest.Create(Url);
-                rq.Timeout = 30000; rq.ReadWriteTimeout = 30000; rq.AllowAutoRedirect = false; rq.UserAgent = "DeCheLAN";
+                rq.Timeout = 30000; rq.ReadWriteTimeout = 30000; rq.AllowAutoRedirect = false; rq.UserAgent = "HLTPlay";
                 int start = Environment.TickCount;
                 using (var rs = (HttpWebResponse)rq.GetResponse())
                 using (Stream s = rs.GetResponseStream())

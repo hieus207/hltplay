@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed partial class AppController : IAppLinks
     {
@@ -15,6 +15,7 @@ namespace DeCheLan
         void EndLinks()
         {
             if (_links != null) { try { _links.Dispose(); } catch (Exception e) { _log.Write("end: links " + e.Message); } }
+            EndIp6();
             if (_path != null) { try { _path.Dispose(); } catch (Exception e) { _log.Write("end: path " + e.Message); } }
         }
 
@@ -23,7 +24,7 @@ namespace DeCheLan
         void LinkStep(DateTime now)
         {
             if (_links == null || (now - _linkAt).TotalMilliseconds < 1000) return;
-            _linkAt = now; PathStep(); if (_netLog == null) _netLog = new LinkDiary(_settingsStore.ProfileDir == null ? null : System.IO.Path.Combine(_settingsStore.ProfileDir, "net-log.txt"), _log.Write);
+            _linkAt = now; PathStep(); Ip6Step(now); if (_netLog == null) _netLog = new LinkDiary(_settingsStore.ProfileDir == null ? null : System.IO.Path.Combine(_settingsStore.ProfileDir, "net-log.txt"), _log.Write);
             if (_room == null || _myIp == null)
             {
                 if (!_linksOn) return;
@@ -61,13 +62,13 @@ namespace DeCheLan
             }
             _held = held; if (installed) _path.Want(routes, pass);
 
-            LinkReport n = new LinkReport { Port = _links.Port, Path = installed, Forward = installed && pass && _path.Forwarding, Auto = installed && _set.AutoCarry, Net = _vlan != null && _vlan.Phase == VlanPhase.Ready && _vlan.Ip == _myIp && _vlan.Net != null ? _vlan.Net : "" };
+            LinkReport n = new LinkReport { Port = _links.Port, Path = installed, Forward = installed && pass && _path.Forwarding, Auto = installed && _set.AutoCarry, Net = _vlan != null && _vlan.Phase == VlanPhase.Ready && _vlan.Ip == _myIp && _vlan.Net != null ? _vlan.Net + Ip6Sign() : "" };
             foreach (LinkResult x in _links.Results())
             {
                 if (!who.ContainsKey(x.Id)) continue;
                 LinkReport.LinkLine old, l = new LinkReport.LinkLine { Ms = x.Ms, Loss = x.Loss, Way = over.Contains(x.Id) ? 'v' : Way(who[x.Id].Ip) };
                 if (_linkReport.Lines.TryGetValue(x.Id, out old) && old.Way == l.Way) { l.Ms = LinkRules.Calm(old.Ms, l.Ms); if (Math.Abs(old.Loss - l.Loss) < 5) l.Loss = old.Loss; }
-                n.Lines[x.Id] = l;
+                n.Lines[x.Id] = l; if (l.Way == 'v' && Way(who[x.Id].Ip) == 'd') n.Free.Add(x.Id);     // ZeroTier has a way of its own to him by now
             }
             _linkReport = n;                            // goes out with the next status
 

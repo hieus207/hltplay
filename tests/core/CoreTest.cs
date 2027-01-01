@@ -4,7 +4,7 @@
 //           src\core\*.cs (without Program.cs, which needs the real services) tests\core\Fakes.cs tests\core\CoreTest.cs
 using System;
 using System.Collections.Generic;
-using DeCheLan;
+using HLTPlay;
 
 sealed class Client
 {
@@ -277,7 +277,7 @@ static partial class CoreTest
         Console.WriteLine("statistics after the match");
         Sim s = Room("An", "Binh", "Chi");
         Client a = s.Clients[0], b = s.Clients[1], c = s.Clients[2];
-        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-stats-" + Guid.NewGuid().ToString("N"));
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HLTPlay-stats-" + Guid.NewGuid().ToString("N"));
         for (int i = 0; i < 3; i++) s.Clients[i].Settings._dir = System.IO.Path.Combine(root, i.ToString());
         try
         {
@@ -321,7 +321,7 @@ static partial class CoreTest
         Console.WriteLine("one player alone");
         Sim s = Room("An"); Client a = s.Clients[0];
         Check(a.S.CanStart && a.S.StartHint.Contains("mình bạn"), "may start: " + a.S.StartHint);
-        string dir = a.Settings._dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-alone-" + Guid.NewGuid().ToString("N"));
+        string dir = a.Settings._dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HLTPlay-alone-" + Guid.NewGuid().ToString("N"));
         StartNew(s); s.Run(70000);
         Check(Phase(a) == RoomPhase.Playing, "the match runs");
         a.Game.Crash();
@@ -347,7 +347,7 @@ static partial class CoreTest
         string[] links = { "https://c.example.com/api/lan", "https://c.example.com/api/lan", " c.example.com ", "https://c.example.com/api/lan", "https://c.example.com/#abc", "https://c.example.com/api/lan#abc", "https://c.example.com/x?a=1#k%20z", "https://c.example.com/x?a=1#k%20z",
             "http://127.0.0.1:8991/api/lan", "http://127.0.0.1:8991/api/lan", "http://c.example.com/api/lan", null, "https://me:pw@c.example.com/", null, "file:///C:/x", null, "xin chao", null, "", null, null, null };
         for (int i = 0; i < links.Length; i += 2) Check(AppController.CleanLink(links[i]) == links[i + 1], "link [" + links[i] + "] -> " + AppController.CleanLink(links[i]));
-        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-history-" + Guid.NewGuid().ToString("N"));
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HLTPlay-history-" + Guid.NewGuid().ToString("N"));
         try
         {
             System.IO.Directory.CreateDirectory(root); Action<string> no = delegate(string t) { };
@@ -757,8 +757,8 @@ static partial class CoreTest
     static int Main(string[] only)          // names of tests: only these
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-        DateTime t0 = DateTime.UtcNow; string standin = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "DeCheLAN-standin"); System.IO.Directory.CreateDirectory(standin); System.IO.File.Delete(System.IO.Path.Combine(standin, "net-log.txt"));     // the diary of the last run
-        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, CarryAlways, CarryInMatch, Diary, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang,
+        DateTime t0 = DateTime.UtcNow; string standin = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HLTPlay-standin"); System.IO.Directory.CreateDirectory(standin); System.IO.File.Delete(System.IO.Path.Combine(standin, "net-log.txt"));     // the diary of the last run
+        Action[] all = new Action[] { LanguageTest, QuietPeers, HelpOffers, HelpXArena, Invitations, LinksAgree, LinksRefuse, CarryAlways, CarryInMatch, Ip6Choice, Ip6FreesDetour, Diary, SettingsAndNetworkInRoom, SeatsAndKey, Statistics, Alone, HistoryAndCodes, FirstLoserEnds, RemovedAtOnce, NewMatchDropResume, LeaveAndPlayOn, LoadFromHome, HostLoss, Hang,
             LostAndBack, LostTooLong, GamesLoseEachOther, PauseAndLeaveCancelNothing, PlayOnStopsTheCountdown, HostLostTooLong, CutOffPc, CancelWithoutSave, LagLine, EndFromOwnGame };
         foreach (Action test in all)
         {

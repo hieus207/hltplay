@@ -6,9 +6,9 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
-using DeCheLan.Net;
+using HLTPlay.Net;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed class NetAdapters : INetAdapters, IDisposable
     {

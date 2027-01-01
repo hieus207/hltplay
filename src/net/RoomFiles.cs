@@ -3,9 +3,9 @@
 // The file id is only a label for the program: nothing here ever uses it, or anything else from the network, as a file name.
 using System;
 using System.Collections.Generic;
-using DeCheLan.Net;
+using HLTPlay.Net;
 
-namespace DeCheLan
+namespace HLTPlay
 {
     public sealed partial class RoomService
     {
